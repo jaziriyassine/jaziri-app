@@ -1,9 +1,10 @@
+
 name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main]
     paths:
       - 'app/**'
       - 'assets/**'
@@ -29,6 +30,7 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -60,13 +62,9 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # يثبت كل حزم الـ monorepo (لازم يكون من الجذر لأن المشروع pnpm workspace)
-      # ملاحظة: استخدمنا --no-frozen-lockfile لأن lockfile المصدّر من Replit
-      # فيه تعارض بسيط بإعدادات overrides مع pnpm-workspace.yaml
       - name: Install workspace dependencies
         run: pnpm install --no-frozen-lockfile
 
-      # لو عندك مفاتيح Firebase حطها كـ Secrets بالريبو (اختياري، فيه دومين افتراضي مبرمج بالكود)
       - name: Create .env for the app
         run: |
           cat <<EOF > .env
@@ -76,14 +74,14 @@ jobs:
           EXPO_PUBLIC_SPORTMONKS_API_TOKEN=${{ secrets.SPORTMONKS_API_TOKEN }}
           EOF
 
-      - name: Generate native Android project (expo prebuild)
+      - name: Generate native Android project
         run: npx expo prebuild --platform android --no-install
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
-      - name: Build release APK (bundles JS offline, signed with default debug key)
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+      - name: Build release APK
+        run: ./android/gradlew -p android assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
