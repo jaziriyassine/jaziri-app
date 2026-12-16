@@ -1,0 +1,1 @@
+- [Firebase catalog sizing](firebase-catalog-sizing.md) — catalog paths can be sparse and very large; use bounded pages and filter null entries.
