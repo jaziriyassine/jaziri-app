@@ -1,0 +1,377 @@
+{
+  "3": {
+    "count": 579,
+    "id": "3",
+    "name": "ⓣⓥ ║  ARABES"
+  },
+  "4": {
+    "count": 320,
+    "id": "4",
+    "name": "ⓣⓥ ║  FRANCE UHD/FHD/HD"
+  },
+  "5": {
+    "count": 278,
+    "id": "5",
+    "name": "ⓣⓥ ║  SKY ITALY"
+  },
+  "6": {
+    "count": 366,
+    "id": "6",
+    "name": "ⓣⓥ ║  GERMANY"
+  },
+  "7": {
+    "count": 207,
+    "id": "7",
+    "name": "ⓣⓥ ║  ESPAGNE"
+  },
+  "8": {
+    "count": 184,
+    "id": "8",
+    "name": "ⓣⓥ ║  PORTUGAL"
+  },
+  "9": {
+    "count": 114,
+    "id": "9",
+    "name": "ⓣⓥ ║  BEIN PACK"
+  },
+  "13": {
+    "count": 166,
+    "id": "13",
+    "name": "ⓣⓥ ║  NEDERLAND"
+  },
+  "14": {
+    "count": 415,
+    "id": "14",
+    "name": "ⓣⓥ ║  SKY LINK UK"
+  },
+  "17": {
+    "count": 94,
+    "id": "17",
+    "name": "ⓣⓥ ║  OSN & GOBX"
+  },
+  "19": {
+    "count": 166,
+    "id": "19",
+    "name": "ⓣⓥ ║  TURKIA"
+  },
+  "34": {
+    "count": 332,
+    "id": "34",
+    "name": "ⓣⓥ ║  BELGIQUE"
+  },
+  "35": {
+    "count": 109,
+    "id": "35",
+    "name": "ⓣⓥ ║  FRANCE KIDS"
+  },
+  "39": {
+    "count": 533,
+    "id": "39",
+    "name": "ⓣⓥ ║  U.S.A"
+  },
+  "93": {
+    "count": 20,
+    "id": "93",
+    "name": "ⓣⓥ ║  BEIN SPORT SD/4K"
+  },
+  "125": {
+    "count": 777,
+    "id": "125",
+    "name": "ⓣⓥ ║  LATINO"
+  },
+  "139": {
+    "count": 280,
+    "id": "139",
+    "name": "ⓣⓥ ║  INDIA"
+  },
+  "244": {
+    "count": 252,
+    "id": "244",
+    "name": "ⓣⓥ ║  BRASIL"
+  },
+  "248": {
+    "count": 155,
+    "id": "248",
+    "name": "ⓣⓥ ║  PAKISTAN ║ AFGHANISTAN ║ BANGLADESH"
+  },
+  "253": {
+    "count": 146,
+    "id": "253",
+    "name": "ⓣⓥ ║  ROMANIA"
+  },
+  "259": {
+    "count": 69,
+    "id": "259",
+    "name": "ⓣⓥ ║  MAROC"
+  },
+  "260": {
+    "count": 40,
+    "id": "260",
+    "name": "ⓣⓥ ║  ALGERIE"
+  },
+  "261": {
+    "count": 17,
+    "id": "261",
+    "name": "ⓣⓥ ║  TUNISIE"
+  },
+  "273": {
+    "count": 317,
+    "id": "273",
+    "name": "ⓣⓥ ║  ALBANIA"
+  },
+  "296": {
+    "count": 358,
+    "id": "296",
+    "name": "ⓣⓥ ║  RUSSIA"
+  },
+  "324": {
+    "count": 208,
+    "id": "324",
+    "name": "ⓣⓥ ║  POLAND"
+  },
+  "325": {
+    "count": 200,
+    "id": "325",
+    "name": "ⓣⓥ ║  IRAN"
+  },
+  "333": {
+    "count": 157,
+    "id": "333",
+    "name": "ⓣⓥ ║  SCANDINAVE"
+  },
+  "369": {
+    "count": 202,
+    "id": "369",
+    "name": "ⓣⓥ ║  INTERNATIONAL"
+  },
+  "548": {
+    "count": 118,
+    "id": "548",
+    "name": "ⓣⓥ ║  GREECE"
+  },
+  "553": {
+    "count": 216,
+    "id": "553",
+    "name": "ⓣⓥ ║  EX-YU"
+  },
+  "567": {
+    "count": 104,
+    "id": "567",
+    "name": "ⓣⓥ ║  FRANCE SD (BAS DEBIT)"
+  },
+  "570": {
+    "count": 424,
+    "id": "570",
+    "name": "ⓣⓥ ║  ASIA CHANNELS"
+  },
+  "576": {
+    "count": 145,
+    "id": "576",
+    "name": "ⓣⓥ ║  CANAL+ CARAIBES (DOM TOM)"
+  },
+  "577": {
+    "count": 79,
+    "id": "577",
+    "name": "ⓣⓥ ║  SUISSE"
+  },
+  "579": {
+    "count": 336,
+    "id": "579",
+    "name": "ⓣⓥ ║  AFRIQUE"
+  },
+  "580": {
+    "count": 174,
+    "id": "580",
+    "name": "ⓣⓥ ║  FRANCE HEVC"
+  },
+  "609": {
+    "count": 113,
+    "id": "609",
+    "name": "ⓣⓥ ║  BULGARIA"
+  },
+  "610": {
+    "count": 78,
+    "id": "610",
+    "name": "ⓣⓥ ║  ARABES (HEVC)"
+  },
+  "843": {
+    "count": 201,
+    "id": "843",
+    "name": "ⓣⓥ ║  SERBIA"
+  },
+  "844": {
+    "count": 93,
+    "id": "844",
+    "name": "ⓣⓥ ║  CZECHOSLOVAKIA"
+  },
+  "845": {
+    "count": 60,
+    "id": "845",
+    "name": "ⓣⓥ ║  MACEDONIA"
+  },
+  "846": {
+    "count": 111,
+    "id": "846",
+    "name": "ⓣⓥ ║  HUNGARY"
+  },
+  "848": {
+    "count": 149,
+    "id": "848",
+    "name": "ⓣⓥ ║  SOUTH AFRICA"
+  },
+  "863": {
+    "count": 238,
+    "id": "863",
+    "name": "ⓣⓥ ║  CANADA"
+  },
+  "869": {
+    "count": 106,
+    "id": "869",
+    "name": "ⓣⓥ ║  PORTUGAL (HEVC)"
+  },
+  "871": {
+    "count": 166,
+    "id": "871",
+    "name": "ⓣⓥ ║  FRANCE SPORT"
+  },
+  "873": {
+    "count": 13,
+    "id": "873",
+    "name": "ⓣⓥ ║  ARMENIA"
+  },
+  "874": {
+    "count": 75,
+    "id": "874",
+    "name": "ⓣⓥ ║  SPORT ARABIC"
+  },
+  "875": {
+    "count": 57,
+    "id": "875",
+    "name": "ⓣⓥ ║  DOMINICA"
+  },
+  "893": {
+    "count": 213,
+    "id": "893",
+    "name": "ⓣⓥ ║  CANAL+ AFRICA"
+  },
+  "900": {
+    "count": 63,
+    "id": "900",
+    "name": "ⓣⓥ ║  UKRAINE"
+  },
+  "901": {
+    "count": 35,
+    "id": "901",
+    "name": "ⓣⓥ ║  FRANCE NEWS"
+  },
+  "904": {
+    "count": 7,
+    "id": "904",
+    "name": "ⓣⓥ ║  GEORGIA"
+  },
+  "906": {
+    "count": 349,
+    "id": "906",
+    "name": "ⓣⓥ ║  AUSTRALIA"
+  },
+  "907": {
+    "count": 41,
+    "id": "907",
+    "name": "ⓣⓥ ║  AUSTRIA"
+  },
+  "914": {
+    "count": 101,
+    "id": "914",
+    "name": "ⓇⒹ ║  RADIOS FRANCE"
+  },
+  "915": {
+    "count": 169,
+    "id": "915",
+    "name": "ⓣⓥ ║  CROATIA / BOSNIA"
+  },
+  "919": {
+    "count": 57,
+    "id": "919",
+    "name": "ⓣⓥ ║  MALAYSIA"
+  },
+  "921": {
+    "count": 38,
+    "id": "921",
+    "name": "ⓣⓥ ║  FRANCE CINEMA ONDEMAND"
+  },
+  "958": {
+    "count": 32,
+    "id": "958",
+    "name": "ⓣⓥ ║  LIGUE 1+"
+  },
+  "959": {
+    "count": 103,
+    "id": "959",
+    "name": "ⓣⓥ ║  CANAL+ REUNION"
+  },
+  "969": {
+    "count": 23,
+    "id": "969",
+    "name": "ⓣⓥ ║  AZERBAÏDJAN"
+  },
+  "975": {
+    "count": 67,
+    "id": "975",
+    "name": "ⓣⓥ ║  ARABES +6"
+  },
+  "976": {
+    "count": 24,
+    "id": "976",
+    "name": "ⓣⓥ ║  ALWAN CHANNELS"
+  },
+  "983": {
+    "count": 36,
+    "id": "983",
+    "name": "ⓣⓥ ║  DAZN FR EVENTS"
+  },
+  "984": {
+    "count": 50,
+    "id": "984",
+    "name": "ⓣⓥ ║  DAZN FR PPV"
+  },
+  "985": {
+    "count": 100,
+    "id": "985",
+    "name": "ⓣⓥ ║  DAZN | CH & BE"
+  },
+  "986": {
+    "count": 50,
+    "id": "986",
+    "name": "ⓣⓥ ║  PRIME VIDEO FR PPV"
+  },
+  "987": {
+    "count": 77,
+    "id": "987",
+    "name": "ⓣⓥ ║  PRIME VIDEO US PPV"
+  },
+  "988": {
+    "count": 42,
+    "id": "988",
+    "name": "ⓣⓥ ║  ARABIC NEWS  أخبار بالعربي"
+  },
+  "989": {
+    "count": 20,
+    "id": "989",
+    "name": "ⓣⓥ ║  DAZN ARABIC PPV"
+  },
+  "990": {
+    "count": 73,
+    "id": "990",
+    "name": "ⓣⓥ ║  STC TV (ARABIC)"
+  },
+  "995": {
+    "count": 11,
+    "id": "995",
+    "name": "ⓣⓥ ║  DISNEY+ FR EVENTS"
+  },
+  "general": {
+    "count": 6,
+    "id": "general",
+    "name": "عام"
+  }
+}
