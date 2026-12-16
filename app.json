@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "Jaziri Iptv",
@@ -16,12 +17,13 @@
     "ios": {
       "supportsTablet": false
     },
-"android": {
-  "package": "com.jaziri.iptv",
-  "minSdkVersion": 26,
-  "adaptiveIcon": {
-    "foregroundImage": "./assets/images/icon.png",
-    "backgroundColor": "#080B16"
+    "android": {
+      "package": "com.jaziri.iptv",
+      "minSdkVersion": 26,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/icon.png",
+        "backgroundColor": "#080B16"
+      }
     },
     "web": {
       "favicon": "./assets/images/icon.png"
