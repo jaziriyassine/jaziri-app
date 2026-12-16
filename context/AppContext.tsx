@@ -292,65 +292,173 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.remove();
   }, []);
 
-  const activate = async (rawCode: string): Promise<ActivationResult> => {
-    const code = rawCode.trim();
-    if (!code) return { ok: false, message: 'أدخل كود التفعيل أولًا.' };
-    setActivating(true);
-    try {
-      const deviceId = await getDeviceIdentifier();
-      if (!isFirebaseConfigured()) {
-        if (code.toUpperCase() !== 'DEMO-2026') return { ok: false, message: 'وضع المعاينة يقبل الكود DEMO-2026 فقط.' };
-        const demoSession = { code, activatedAt: new Date().toISOString() };
-        await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(demoSession));
-        setSession(demoSession);
-        return { ok: true };
-      }
-      await signInAnonymously();
 
-      // التحقق من الكود من app_config/{code} (قراءة فقط وفق قواعد Firebase الموثقة).
-      const record = await readCode(code);
-      if (!record || record.active === false || record.activated === false) {
-        return { ok: false, message: 'الكود غير صحيح أو معطّل.' };
-      }
+const activate = async (rawCode: string): Promise<ActivationResult> => {
+  const code = rawCode.trim();
 
-      const now = Date.now();
-      // device_id اختياري: إذا كان محددًا، لا يعمل الكود إلا على الجهاز المرتبط به.
-      // لا يكتب التطبيق إلى Firebase؛ ربط الجهاز الأول يتم من لوحة الإدارة الموثوقة.
-      if (record.device_id && record.device_id !== deviceId) {
-        return { ok: false, message: 'عفواً، هذا الكود مخصص لجهاز آخر.' };
+  if (!code) {
+    return {
+      ok: false,
+      message: 'أدخل كود التفعيل أولًا.',
+    };
+  }
+
+  setActivating(true);
+
+  try {
+    const deviceId = await getDeviceIdentifier();
+
+    // وضع المعاينة
+    if (!isFirebaseConfigured()) {
+      if (code.toUpperCase() !== 'DEMO-2026') {
+        return {
+          ok: false,
+          message: 'وضع المعاينة يقبل الكود DEMO-2026 فقط.',
+        };
       }
 
-      let expirationTime: number | undefined;
-      if (typeof record.expiry_date === 'string') {
-        const parsedExpiry = Date.parse(record.expiry_date);
-        if (!Number.isFinite(parsedExpiry)) {
-          return { ok: false, message: 'تاريخ انتهاء الكود غير صالح في Firebase.' };
-        }
-        expirationTime = parsedExpiry;
-      } else if (typeof record.activation_date === 'number' && typeof record.duration_days === 'number' && record.duration_days > 0) {
-        // توافق مع سجل الاشتراك القديم إن كان ما زال موجودًا داخل app_config.
-        expirationTime = record.activation_date + record.duration_days * MS_PER_DAY;
-      }
-
-      if (expirationTime !== undefined && now > expirationTime) {
-        return { ok: false, message: 'انتهت صلاحية هذا الكود.' };
-      }
-
-      const nextSession = {
+      const demoSession = {
         code,
-        ...(expirationTime !== undefined ? { expiryDate: new Date(expirationTime).toISOString() } : {}),
-        activatedAt: new Date(now).toISOString(),
+        activatedAt: new Date().toISOString(),
       };
-      await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
-      setSession(nextSession);
-      const daysLeft = expirationTime === undefined ? null : Math.max(0, Math.ceil((expirationTime - now) / MS_PER_DAY));
-      return { ok: true, ...(daysLeft !== null ? { message: `تم الدخول بنجاح، الأيام المتبقية على اشتراكك: ${daysLeft}.` } : { message: 'تم التحقق من الكود والدخول بنجاح.' }) };
-    } catch (error) {
-      return { ok: false, message: error instanceof Error && error.name === 'AbortError' ? 'انتهت مهلة الاتصال بـ Firebase. تحقق من الإنترنت وحاول مجددًا.' : (error instanceof Error ? error.message : 'تعذر الاتصال بـ Firebase.') };
-    } finally {
-      setActivating(false);
+
+      await AsyncStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify(demoSession)
+      );
+
+      setSession(demoSession);
+
+      return { ok: true };
     }
-  };
+
+    // تسجيل الدخول المجهول إلى Firebase
+    await signInAnonymously();
+
+    // قراءة الكود من app_config/{code}
+    const record = await readCode(code);
+
+    if (!record) {
+      return {
+        ok: false,
+        message: 'الكود غير صحيح.',
+      };
+    }
+
+    // قبول السجل إذا كان:
+    // 1. active = true
+    // 2. activated = true (للتوافق القديم)
+    // 3. يحتوي على بيانات اشتراك قديمة صالحة
+    const hasLegacyDuration =
+      typeof record.activation_date === 'number' &&
+      Number.isFinite(record.activation_date) &&
+      typeof record.duration_days === 'number' &&
+      Number.isFinite(record.duration_days) &&
+      record.duration_days > 0;
+
+    const isValidActivation =
+      record.active === true ||
+      record.activated === true ||
+      hasLegacyDuration;
+
+    if (!isValidActivation) {
+      return {
+        ok: false,
+        message: 'الكود غير صحيح أو معطّل.',
+      };
+    }
+
+    // التحقق من تاريخ الانتهاء
+    const now = Date.now();
+    let expirationTime: number | undefined;
+
+    if (typeof record.expiry_date === 'string') {
+      const parsedExpiry = Date.parse(record.expiry_date);
+
+      if (!Number.isFinite(parsedExpiry)) {
+        return {
+          ok: false,
+          message: 'تاريخ انتهاء الكود غير صالح في Firebase.',
+        };
+      }
+
+      expirationTime = parsedExpiry;
+    } else if (hasLegacyDuration) {
+      expirationTime =
+        record.activation_date! +
+        record.duration_days! * MS_PER_DAY;
+    }
+
+    if (
+      expirationTime !== undefined &&
+      now > expirationTime
+    ) {
+      return {
+        ok: false,
+        message: 'انتهت صلاحية هذا الكود.',
+      };
+    }
+
+    // التحقق من الجهاز المرتبط بالكود
+    if (
+      typeof record.device_id === 'string' &&
+      record.device_id.length > 0 &&
+      record.device_id !== deviceId
+    ) {
+      return {
+        ok: false,
+        message: 'عفواً، هذا الكود مخصص لجهاز آخر.',
+      };
+    }
+
+    // حفظ الجلسة محلياً
+    const nextSession = {
+      code,
+      ...(expirationTime !== undefined
+        ? {
+            expiryDate: new Date(expirationTime).toISOString(),
+          }
+        : {}),
+      activatedAt: new Date(now).toISOString(),
+    };
+
+    await AsyncStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify(nextSession)
+    );
+
+    setSession(nextSession);
+
+    const daysLeft =
+      expirationTime === undefined
+        ? null
+        : Math.max(
+            0,
+            Math.ceil((expirationTime - now) / MS_PER_DAY)
+          );
+
+    return {
+      ok: true,
+      message:
+        daysLeft !== null
+          ? `تم الدخول بنجاح، الأيام المتبقية على اشتراكك: ${daysLeft}.`
+          : 'تم التحقق من الكود والدخول بنجاح.',
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      message:
+        error instanceof Error && error.name === 'AbortError'
+          ? 'انتهت مهلة الاتصال بـ Firebase. تحقق من الإنترنت وحاول مجددًا.'
+          : error instanceof Error
+            ? error.message
+            : 'تعذر الاتصال بـ Firebase.',
+    };
+  } finally {
+    setActivating(false);
+  }
+};
+
 
 
   const signOut = async () => {
