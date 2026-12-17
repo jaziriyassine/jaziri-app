@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+
 import {
   ActivityIndicator,
   FlatList,
@@ -11,9 +19,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { MediaCard } from '@/components/MediaCard';
 import { useApp } from '@/context/AppContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -52,10 +62,25 @@ function GenrePill({
           backgroundColor: active ? colors.primary : colors.card,
           borderColor: active ? colors.primary : colors.border,
         },
-        focused && [styles.genreFocused, { borderColor: colors.primary, shadowColor: colors.primary }],
+        focused && [
+          styles.genreFocused,
+          {
+            borderColor: colors.primary,
+            shadowColor: colors.primary,
+          },
+        ],
       ]}
     >
-      <Text style={[styles.genreText, { color: active ? colors.primaryForeground : colors.mutedForeground }]}>
+      <Text
+        style={[
+          styles.genreText,
+          {
+            color: active
+              ? colors.primaryForeground
+              : colors.mutedForeground,
+          },
+        ]}
+      >
         {item}
       </Text>
     </Pressable>
@@ -66,83 +91,212 @@ export default function SeriesScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { session, booting, series, loading, loadMore, loadingMore, hasMore } = useApp();
+
+  const {
+    session,
+    booting,
+    series,
+    loading,
+    loadMore,
+    loadingMore,
+    hasMore,
+  } = useApp();
+
   const { t } = useLanguage();
+
   const [query, setQuery] = useState('');
   const [genre, setGenre] = useState('الكل');
+
   const grid = useFocusGrid('series-grid');
   const lastLoadLength = useRef(0);
 
-  // اختصار SEARCH يظل مخصصًا للبحث الشامل.
   useGlobalRemoteShortcuts();
 
   useEffect(() => {
-    if (!booting && !session) router.replace('/');
+    if (!booting && !session) {
+      router.replace('/');
+    }
   }, [booting, session]);
 
   const normalizedQuery = query.trim().toLowerCase();
+
   const genres = useMemo(
-    () => ['الكل', ...Array.from(new Set(series.map((item) => item.genre).filter(Boolean)))],
-    [series],
+    () => [
+      'الكل',
+      ...Array.from(
+        new Set(
+          series
+            .map((item) => item.genre)
+            .filter(Boolean)
+        )
+      ),
+    ],
+    [series]
   );
 
   const filtered = useMemo(
-    () => series.filter((item) => {
-      const matchesQuery = `${item.title} ${item.genre} ${item.description ?? ''}`
-        .toLowerCase()
-        .includes(normalizedQuery);
-      const matchesGenre = genre === 'الكل' || item.genre === genre;
-      return matchesQuery && matchesGenre;
-    }),
-    [genre, normalizedQuery, series],
+    () =>
+      series.filter((item) => {
+        const matchesQuery =
+          `${item.title} ${item.genre} ${item.description ?? ''}`
+            .toLowerCase()
+            .includes(normalizedQuery);
+
+        const matchesGenre =
+          genre === 'الكل' || item.genre === genre;
+
+        return matchesQuery && matchesGenre;
+      }),
+    [genre, normalizedQuery, series]
   );
 
-  const columnCount = width >= 1800 ? 7 : width >= 1500 ? 6 : width >= 1200 ? 5 : width >= 900 ? 4 : width >= 520 ? 3 : 2;
+  const columnCount =
+    width >= 1800 ? 7 :
+    width >= 1500 ? 6 :
+    width >= 1200 ? 5 :
+    width >= 900 ? 4 :
+    width >= 520 ? 3 : 2;
+
   const posterSize = width >= 900 ? 'large' : 'medium';
 
-  const requestMore = useCallback((force = false) => {
-    if (loading || loadingMore || normalizedQuery || !hasMore.series || series.length === 0) return;
-    if (!force && lastLoadLength.current === series.length) return;
-    lastLoadLength.current = series.length;
-    void loadMore('series');
-  }, [hasMore.series, loadMore, loading, loadingMore, normalizedQuery, series.length]);
+  const requestMore = useCallback(
+    (force = false) => {
+      if (
+        loading ||
+        loadingMore ||
+        normalizedQuery ||
+        !hasMore.series ||
+        series.length === 0
+      ) {
+        return;
+      }
+
+      if (
+        !force &&
+        lastLoadLength.current === series.length
+      ) {
+        return;
+      }
+
+      lastLoadLength.current = series.length;
+      void loadMore('series');
+    },
+    [
+      hasMore.series,
+      loadMore,
+      loading,
+      loadingMore,
+      normalizedQuery,
+      series.length,
+    ]
+  );
 
   if (booting || !session) {
     return (
-      <View style={[styles.root, styles.loadingEmpty, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.primary} size="large" />
+      <View
+        style={[
+          styles.root,
+          styles.loadingEmpty,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <ActivityIndicator
+          color={colors.primary}
+          size="large"
+        />
       </View>
     );
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor: colors.background,
+          paddingTop: insets.top,
+        },
+      ]}
+    >
       <View style={styles.top}>
-        <Pressable onPress={() => router.back()} style={[styles.back, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="arrow-right" size={21} color={colors.foreground} />
+        <Pressable
+          onPress={() => router.back()}
+          focusable
+          style={[
+            styles.back,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Feather
+            name="arrow-right"
+            size={21}
+            color={colors.foreground}
+          />
         </Pressable>
+
         <View style={styles.titleWrap}>
-          <Text style={[styles.eyebrow, { color: colors.primary }]}>{t('series_eyebrow')}</Text>
-          <Text style={[styles.title, { color: colors.foreground }]}>{t('series_title')}</Text>
+          <Text
+            style={[
+              styles.eyebrow,
+              { color: colors.primary },
+            ]}
+          >
+            {t('series_eyebrow')}
+          </Text>
+
+          <Text
+            style={[
+              styles.title,
+              { color: colors.foreground },
+            ]}
+          >
+            {t('series_title')}
+          </Text>
         </View>
-        <View style={[styles.libraryBadge, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="tv" size={14} color={colors.primary} />
-          <Text style={[styles.libraryBadgeText, { color: colors.primary }]}>{series.length}</Text>
+
+        <View
+          style={[
+            styles.libraryBadge,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Feather
+            name="tv"
+            size={14}
+            color={colors.primary}
+          />
+          <Text
+            style={[
+              styles.libraryBadgeText,
+              { color: colors.primary },
+            ]}
+          >
+            {series.length}
+          </Text>
         </View>
       </View>
 
-      <View style={[styles.intro, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.introCopy}>
-          <Text style={[styles.introTitle, { color: colors.foreground }]}>المسلسلات</Text>
-          <Text style={[styles.introSub, { color: colors.mutedForeground }]}>تابع مسلسلاتك المفضلة واكتشف حلقات جديدة</Text>
-        </View>
-        <View style={[styles.introIcon, { backgroundColor: colors.muted }]}>
-          <Feather name="tv" size={25} color={colors.primary} />
-        </View>
-      </View>
+      <View
+        style={[
+          styles.search,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Feather
+          name="search"
+          size={17}
+          color={colors.mutedForeground}
+        />
 
-      <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Feather name="search" size={17} color={colors.mutedForeground} />
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -151,11 +305,24 @@ export default function SeriesScreen() {
           returnKeyType="search"
           autoCorrect={false}
           accessibilityLabel={t('series_search_placeholder')}
-          style={[styles.input, { color: colors.foreground }]}
+          style={[
+            styles.input,
+            { color: colors.foreground },
+          ]}
         />
+
         {query ? (
-          <Pressable accessibilityLabel={t('clear_search')} accessibilityRole="button" onPress={() => setQuery('')} hitSlop={8}>
-            <Feather name="x-circle" size={17} color={colors.mutedForeground} />
+          <Pressable
+            accessibilityLabel={t('clear_search')}
+            accessibilityRole="button"
+            onPress={() => setQuery('')}
+            hitSlop={8}
+          >
+            <Feather
+              name="x-circle"
+              size={17}
+              color={colors.mutedForeground}
+            />
           </Pressable>
         ) : null}
       </View>
@@ -179,16 +346,32 @@ export default function SeriesScreen() {
       </ScrollView>
 
       <View style={styles.resultRow}>
-        <Text style={[styles.resultCount, { color: colors.foreground }]}>
-          {normalizedQuery || genre !== 'الكل' ? filtered.length : series.length} {t('series_unit')}
+        <Text
+          style={[
+            styles.resultCount,
+            { color: colors.foreground },
+          ]}
+        >
+          {normalizedQuery || genre !== 'الكل'
+            ? filtered.length
+            : series.length}{' '}
+          {t('series_unit')}
         </Text>
-        <Text style={[styles.resultHint, { color: colors.mutedForeground }]}>
-          {normalizedQuery ? t('loaded_items_hint') : 'اختر عنواناً لعرض التفاصيل'}
+
+        <Text
+          style={[
+            styles.resultHint,
+            { color: colors.mutedForeground },
+          ]}
+        >
+          {normalizedQuery
+            ? t('loaded_items_hint')
+            : 'اختر عنواناً لعرض التفاصيل'}
         </Text>
       </View>
 
       <FlatList
-        key={'series-grid-' + columnCount}
+        key={`series-grid-${columnCount}`}
         data={filtered}
         numColumns={columnCount}
         keyExtractor={(item) => item.id}
@@ -211,15 +394,34 @@ export default function SeriesScreen() {
         }}
         columnWrapperStyle={styles.columns}
         ListFooterComponent={
-          hasMore.series && !loading && !normalizedQuery ? (
+          hasMore.series &&
+          !loading &&
+          !normalizedQuery ? (
             <Pressable
               onPress={() => requestMore(true)}
-              style={[styles.more, { backgroundColor: colors.card, borderColor: colors.border }]}
+              focusable
+              style={[
+                styles.more,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
             >
               {loadingMore === 'series' ? (
-                <ActivityIndicator size="small" color={colors.primary} />
+                <ActivityIndicator
+                  size="small"
+                  color={colors.primary}
+                />
               ) : (
-                <Text style={[styles.moreText, { color: colors.primary }]}>{t('load_more')}</Text>
+                <Text
+                  style={[
+                    styles.moreText,
+                    { color: colors.primary },
+                  ]}
+                >
+                  {t('load_more')}
+                </Text>
               )}
             </Pressable>
           ) : null
@@ -227,28 +429,50 @@ export default function SeriesScreen() {
         renderItem={({ item, index }) => {
           const row = Math.floor(index / columnCount);
           const col = index % columnCount;
+
           return (
             <View style={styles.mediaCell}>
               <MediaCard
                 item={item}
                 posterSize={posterSize}
-                onPress={() => router.push({ pathname: '/series/[id]', params: { id: item.id } })}
+                onPress={() =>
+                  router.push({
+                    pathname: '/series/[id]',
+                    params: { id: item.id },
+                  })
+                }
                 focusRef={grid.setRef(row, col)}
                 focusProps={grid.focusProps(row, col)}
               />
             </View>
           );
         }}
-        ListEmptyComponent={loading ? (
-          <View style={styles.loadingEmpty}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={[styles.empty, { color: colors.mutedForeground }]}>{t('series_loading')}</Text>
-          </View>
-        ) : (
-          <Text style={[styles.empty, { color: colors.mutedForeground }]}>
-            {normalizedQuery ? t('no_matching_results') : t('series_empty')}
-          </Text>
-        )}
+        ListEmptyComponent={
+          loading ? (
+            <View style={styles.loadingEmpty}>
+              <ActivityIndicator color={colors.primary} />
+              <Text
+                style={[
+                  styles.empty,
+                  { color: colors.mutedForeground },
+                ]}
+              >
+                {t('series_loading')}
+              </Text>
+            </View>
+          ) : (
+            <Text
+              style={[
+                styles.empty,
+                { color: colors.mutedForeground },
+              ]}
+            >
+              {normalizedQuery
+                ? t('no_matching_results')
+                : t('series_empty')}
+            </Text>
+          )
+        }
       />
     </View>
   );
@@ -256,31 +480,140 @@ export default function SeriesScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { paddingHorizontal: 20, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titleWrap: { alignItems: 'flex-end', gap: 4, flex: 1 },
-  eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.6 },
-  title: { fontFamily: 'Inter_700Bold', fontSize: 25 },
-  back: { width: 42, height: 42, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  libraryBadge: { minWidth: 45, height: 38, borderRadius: 12, borderWidth: 1, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  libraryBadgeText: { fontFamily: 'Inter_700Bold', fontSize: 12 },
-  intro: { minHeight: 78, marginHorizontal: 20, marginBottom: 14, borderRadius: 19, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row-reverse', alignItems: 'center', gap: 12 },
-  introCopy: { flex: 1, alignItems: 'flex-end', gap: 5 },
-  introTitle: { fontFamily: 'Inter_700Bold', fontSize: 14, textAlign: 'right' },
-  introSub: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
-  introIcon: { width: 48, height: 48, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  search: { marginHorizontal: 20, height: 47, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  input: { flex: 1, textAlign: 'right', fontFamily: 'Inter_400Regular', fontSize: 13 },
-  genreList: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 3, gap: 8, flexDirection: 'row-reverse' },
-  genrePill: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 14, paddingVertical: 8 },
-  genreFocused: { borderWidth: 2, transform: [{ scale: 1.05 }], shadowOpacity: 0.48, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 7 },
-  genreText: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
-  resultRow: { marginHorizontal: 22, marginTop: 9, minHeight: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  resultCount: { fontFamily: 'Inter_700Bold', fontSize: 12 },
-  resultHint: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
-  columns: { justifyContent: 'space-around', gap: 12 },
-  mediaCell: { flex: 1, alignItems: 'center', minWidth: 0 },
-  loadingEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  empty: { textAlign: 'center', paddingTop: 70, fontFamily: 'Inter_400Regular' },
-  more: { width: '100%', minHeight: 46, borderWidth: 1, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingVertical: 12, marginTop: 4 },
-  moreText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
+  top: {
+    paddingHorizontal: 20,
+    paddingVertical: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  titleWrap: {
+    alignItems: 'flex-end',
+    gap: 4,
+    flex: 1,
+  },
+  eyebrow: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 10,
+    letterSpacing: 1.6,
+  },
+  title: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 25,
+  },
+  back: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  libraryBadge: {
+    minWidth: 45,
+    height: 38,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  libraryBadgeText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+  },
+  search: {
+    marginHorizontal: 20,
+    height: 47,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+  },
+  input: {
+    flex: 1,
+    textAlign: 'right',
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+  },
+  genreList: {
+    paddingHorizontal: 20,
+    paddingTop: 12,
+    paddingBottom: 3,
+    gap: 8,
+    flexDirection: 'row-reverse',
+  },
+  genrePill: {
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  genreFocused: {
+    borderWidth: 2,
+    transform: [{ scale: 1.05 }],
+    shadowOpacity: 0.48,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 7,
+  },
+  genreText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 11,
+  },
+  resultRow: {
+    marginHorizontal: 22,
+    marginTop: 9,
+    minHeight: 20,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  resultCount: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 12,
+  },
+  resultHint: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 10,
+    textAlign: 'right',
+  },
+  columns: {
+    justifyContent: 'space-around',
+    gap: 12,
+  },
+  mediaCell: {
+    flex: 1,
+    alignItems: 'center',
+    minWidth: 0,
+  },
+  loadingEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  empty: {
+    textAlign: 'center',
+    paddingTop: 70,
+    fontFamily: 'Inter_400Regular',
+  },
+  more: {
+    width: '100%',
+    minHeight: 46,
+    borderWidth: 1,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    marginTop: 4,
+  },
+  moreText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+  },
 });
