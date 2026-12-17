@@ -43,30 +43,22 @@ const ARABIC_MONTHS = [
   'ديسمبر',
 ];
 
-function formatExpiryInfo(
-  expiryDate: string
-): {
-  label: string;
-  daysLeft: number;
-  expired: boolean;
-} | null {
+function formatExpiryInfo(expiryDate: string) {
   const date = new Date(expiryDate);
 
   if (Number.isNaN(date.getTime())) {
     return null;
   }
 
-  const label =
-    `${date.getDate()} ${ARABIC_MONTHS[date.getMonth()]} ${date.getFullYear()}`;
-
-  const msPerDay = 24 * 60 * 60 * 1000;
-
   const daysLeft = Math.ceil(
-    (date.getTime() - Date.now()) / msPerDay
+    (date.getTime() - Date.now()) /
+      (24 * 60 * 60 * 1000),
   );
 
   return {
-    label,
+    label: `${date.getDate()} ${
+      ARABIC_MONTHS[date.getMonth()]
+    } ${date.getFullYear()}`,
     daysLeft,
     expired: daysLeft < 0,
   };
@@ -92,11 +84,9 @@ export default function HomeScreen() {
   const { t } = useLanguage();
   const { continueWatching, favorites } = useLibrary();
 
-  // اختصارات الريموت العامة.
   useGlobalRemoteShortcuts();
 
-  // Focus مستقل لكل قائمة أفقية.
-  const continueRowFocus = useRowFocus();
+  const continueFocus = useRowFocus();
   const favoriteChannelsFocus = useRowFocus();
   const favoriteMediaFocus = useRowFocus();
   const channelsFocus = useRowFocus();
@@ -113,11 +103,106 @@ export default function HomeScreen() {
     }
   }, [session]);
 
+  const favoriteChannels = channels.filter((item) =>
+    favorites.some(
+      (fav) =>
+        fav.kind === 'channel' &&
+        fav.id === item.id,
+    ),
+  );
+
+  const favoriteMovies = movies.filter((item) =>
+    favorites.some(
+      (fav) =>
+        fav.kind === 'movie' &&
+        fav.id === item.id,
+    ),
+  );
+
+  const favoriteSeries = series.filter((item) =>
+    favorites.some(
+      (fav) =>
+        fav.kind === 'series' &&
+        fav.id === item.id,
+    ),
+  );
+
+  const favoriteMedia = [
+    ...favoriteMovies,
+    ...favoriteSeries,
+  ];
+
+  const openChannel = (
+    item: (typeof channels)[number],
+  ) => {
+    router.push({
+      pathname: '/player',
+      params: {
+        title: item.name,
+        url: item.streamUrl,
+        kind: 'live',
+        channelId: item.id,
+      },
+    });
+  };
+
+  const openMovie = (
+    item: (typeof movies)[number],
+  ) => {
+    router.push({
+      pathname: '/movie/[id]',
+      params: { id: item.id },
+    });
+  };
+
+  const openSeries = (
+    item: (typeof series)[number],
+  ) => {
+    router.push({
+      pathname: '/series/[id]',
+      params: { id: item.id },
+    });
+  };
+
+  const resumeItem = (
+    item: (typeof continueWatching)[number],
+  ) => {
+    router.push({
+      pathname: '/player',
+      params: {
+        title:
+          item.kind === 'episode'
+            ? `${item.seriesTitle ?? ''} - ${item.title}`
+            : item.title,
+        url: item.videoUrl,
+        kind:
+          item.kind === 'episode'
+            ? 'episode'
+            : 'movie',
+        resumeSeconds: String(
+          Math.max(
+            0,
+            Math.floor(item.positionSeconds),
+          ),
+        ),
+        continueKey: item.key,
+      },
+    });
+  };
+
+  const openFirstChannel = () => {
+    if (channels.length > 0) {
+      openChannel(channels[0]);
+    } else {
+      router.push('/channels');
+    }
+  };
+
   if (
     loading &&
-    !channels.length &&
-    !movies.length &&
-    !series.length
+    channels.length === 0 &&
+    movies.length === 0 &&
+    series.length === 0
   ) {
     return (
       <View
@@ -159,91 +244,6 @@ export default function HomeScreen() {
     );
   }
 
-  const favoriteChannels = channels.filter((item) =>
-    favorites.some(
-      (fav) =>
-        fav.kind === 'channel' &&
-        fav.id === item.id
-    )
-  );
-
-  const favoriteMovies = movies.filter((item) =>
-    favorites.some(
-      (fav) =>
-        fav.kind === 'movie' &&
-        fav.id === item.id
-    )
-  );
-
-  const favoriteSeries = series.filter((item) =>
-    favorites.some(
-      (fav) =>
-        fav.kind === 'series' &&
-        fav.id === item.id
-    )
-  );
-
-  const favoriteMedia = [
-    ...favoriteMovies,
-    ...favoriteSeries,
-  ];
-
-  const resumeItem = (
-    item: (typeof continueWatching)[number]
-  ) => {
-    router.push({
-      pathname: '/player',
-      params: {
-        title:
-          item.kind === 'episode'
-            ? `${item.seriesTitle ?? ''} - ${item.title}`
-            : item.title,
-
-        url: item.videoUrl,
-
-        kind:
-          item.kind === 'episode'
-            ? 'episode'
-            : 'movie',
-
-        resumeSeconds: String(
-          Math.max(
-            0,
-            Math.floor(item.positionSeconds)
-          )
-        ),
-
-        continueKey: item.key,
-      },
-    });
-  };
-
-  const openChannel = (item: (typeof channels)[number]) => {
-    router.push({
-      pathname: '/player',
-      params: {
-        title: item.name,
-        url: item.streamUrl,
-        kind: 'live',
-        channelId: item.id,
-      },
-    });
-  };
-
-  const openMovie = (item: (typeof movies)[number]) => {
-    router.push({
-      pathname: '/movie/[id]',
-      params: { id: item.id },
-    });
-  };
-
-  const openSeries = (item: (typeof series)[number]) => {
-    router.push({
-      pathname: '/series/[id]',
-      params: { id: item.id },
-    });
-  };
-
   return (
     <View
       style={[
@@ -254,468 +254,148 @@ export default function HomeScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingBottom: insets.bottom + 32,
+          paddingBottom: insets.bottom + 28,
         }}
       >
         {/* HEADER */}
         <View
           style={[
             styles.header,
-            {
-              paddingTop: insets.top + 10,
-            },
+            { paddingTop: insets.top + 8 },
           ]}
         >
           <BrandMark />
 
           <View style={styles.headerActions}>
-            <Pressable
-              accessibilityLabel="بحث"
-              focusable
+            <HeaderButton
+              icon="search"
+              label="بحث"
+              colors={colors}
               onPress={() => router.push('/search')}
-              style={({ pressed, focused }) => [
-                styles.headerButton,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <Feather
-                name="search"
-                size={19}
-                color={colors.foreground}
-              />
-            </Pressable>
+            />
 
-            <Pressable
-              accessibilityLabel={t('settings')}
-              focusable
+            <HeaderButton
+              icon="settings"
+              label={t('settings')}
+              colors={colors}
               onPress={() => router.push('/settings')}
-              style={({ pressed, focused }) => [
-                styles.headerButton,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <Feather
-                name="settings"
-                size={19}
-                color={colors.foreground}
-              />
-            </Pressable>
+            />
 
-            <Pressable
-              accessibilityLabel={t('sign_out')}
-              focusable
+            <HeaderButton
+              icon="log-out"
+              label={t('sign_out')}
+              colors={colors}
               onPress={signOut}
-              style={({ pressed, focused }) => [
-                styles.headerButton,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <Feather
-                name="log-out"
-                size={18}
-                color={colors.mutedForeground}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {/* WELCOME */}
-        <View style={styles.welcome}>
-          <View style={styles.welcomeText}>
-            <Text
-              style={[
-                styles.welcomeEyebrow,
-                { color: colors.primary },
-              ]}
-            >
-              {t('home_tagline')}
-            </Text>
-
-            <Text
-              style={[
-                styles.welcomeTitle,
-                { color: colors.foreground },
-              ]}
-            >
-              {t('home_welcome')}
-            </Text>
-
-            <Text
-              style={[
-                styles.welcomeDescription,
-                { color: colors.mutedForeground },
-              ]}
-            >
-              اكتشف عالم الترفيه في مكان واحد
-            </Text>
-          </View>
-
-          <View
-            style={[
-              styles.liveIndicator,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              },
-            ]}
-          >
-            <View style={styles.liveDot} />
-
-            <Text
-              style={[
-                styles.liveIndicatorText,
-                { color: colors.foreground },
-              ]}
-            >
-              LIVE
-            </Text>
-          </View>
-        </View>
-
-        {/* HERO */}
-        <View style={styles.heroContainer}>
-          <Image
-            source={require('../assets/images/hero.jpg')}
-            style={styles.heroImage}
-            contentFit="cover"
-            transition={300}
-          />
-
-          <LinearGradient
-            colors={[
-              'rgba(5,8,18,0.05)',
-              'rgba(5,8,18,0.45)',
-              'rgba(5,8,18,0.96)',
-            ]}
-            locations={[0, 0.45, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-
-          <View style={styles.heroTop}>
-            <View style={styles.heroTag}>
-              <View style={styles.heroTagDot} />
-
-              <Text style={styles.heroTagText}>
-                JAZIRI IPTV
-              </Text>
-            </View>
-
-            <Feather
-              name="tv"
-              size={24}
-              color="#FFFFFF"
             />
           </View>
+        </View>
 
-          <View style={styles.heroContent}>
-            <Text style={styles.heroSubtitle}>
-              عالم من الترفيه بين يديك
-            </Text>
+        {/* MAIN HERO */}
+        <View style={styles.heroWrapper}>
+          <View style={styles.hero}>
+            <Image
+              source={require('../assets/images/hero.jpg')}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={250}
+            />
 
-            <Text style={styles.heroTitle}>
-              {t('home_hero_title')}
-            </Text>
+            <LinearGradient
+              colors={[
+                'rgba(5,8,18,0.08)',
+                'rgba(5,8,18,0.40)',
+                'rgba(5,8,18,0.96)',
+              ]}
+              locations={[0, 0.45, 1]}
+              style={StyleSheet.absoluteFill}
+            />
 
-            <Text style={styles.heroDescription}>
-              قنوات مباشرة، أفلام ومسلسلات
-            </Text>
+            <View style={styles.heroTop}>
+              <View style={styles.liveBadge}>
+                <View style={styles.liveDot} />
+                <Text style={styles.liveBadgeText}>
+                  JAZIRI IPTV
+                </Text>
+              </View>
 
-            <View style={styles.heroButtons}>
-              <Pressable
-                focusable
-                onPress={() => {
-                  if (channels.length > 0) {
-                    openChannel(channels[0]);
-                  } else {
-                    router.push('/channels');
-                  }
-                }}
-                style={({ pressed, focused }) => [
-                  styles.heroPrimaryButton,
-                  {
-                    backgroundColor: colors.primary,
-                    borderColor: focused
-                      ? '#FFFFFF'
-                      : colors.primary,
-                  },
-                  pressed && styles.pressed,
-                  focused && styles.focused,
-                ]}
-              >
-                <Feather
-                  name="play"
-                  size={17}
-                  color={colors.primaryForeground}
+              <Feather
+                name="tv"
+                size={23}
+                color="#FFFFFF"
+              />
+            </View>
+
+            <View style={styles.heroContent}>
+              <Text style={styles.heroEyebrow}>
+                عالم الترفيه بين يديك
+              </Text>
+
+              <Text style={styles.heroTitle}>
+                {t('home_hero_title')}
+              </Text>
+
+              <Text style={styles.heroDescription}>
+                قنوات مباشرة، أفلام ومسلسلات في مكان واحد
+              </Text>
+
+              <View style={styles.heroActions}>
+                <ActionButton
+                  label={t('home_start_watching')}
+                  icon="play"
+                  primary
+                  onPress={openFirstChannel}
                 />
 
-                <Text
-                  style={[
-                    styles.heroPrimaryText,
-                    { color: colors.primaryForeground },
-                  ]}
-                >
-                  {t('home_start_watching')}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                focusable
-                onPress={() => router.push('/search')}
-                style={({ pressed, focused }) => [
-                  styles.heroSecondaryButton,
-                  focused && styles.focused,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <Feather
-                  name="search"
-                  size={17}
-                  color="#FFFFFF"
+                <ActionButton
+                  label="اكتشف المحتوى"
+                  icon="compass"
+                  onPress={() => router.push('/search')}
                 />
-
-                <Text style={styles.heroSecondaryText}>
-                  اكتشف المحتوى
-                </Text>
-              </Pressable>
+              </View>
             </View>
           </View>
         </View>
 
-        {/* QUICK NAVIGATION */}
-        <View style={styles.quickNavigation}>
-          <View style={styles.quickNavigationHeader}>
-            <Text
-              style={[
-                styles.quickNavigationTitle,
-                { color: colors.foreground },
-              ]}
-            >
-              تصفح JAZIRI
-            </Text>
+        {/* MAIN NAVIGATION */}
+        <View style={styles.navigation}>
+          <NavigationCard
+            icon="radio"
+            title="القنوات"
+            subtitle={`${channels.length} قناة`}
+            color="#22C55E"
+            colors={colors}
+            onPress={() => router.push('/channels')}
+          />
 
-            <Text
-              style={[
-                styles.quickNavigationSubtitle,
-                { color: colors.mutedForeground },
-              ]}
-            >
-              ماذا تريد أن تشاهد؟
-            </Text>
-          </View>
+          <NavigationCard
+            icon="film"
+            title="الأفلام"
+            subtitle={`${movies.length} فيلم`}
+            color="#3B82F6"
+            colors={colors}
+            onPress={() => router.push('/movies')}
+          />
 
-          <View style={styles.quickGrid}>
-            <Pressable
-              focusable
-              onPress={() => router.push('/channels')}
-              style={({ pressed, focused }) => [
-                styles.quickCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <View
-                style={[
-                  styles.quickIcon,
-                  { backgroundColor: 'rgba(34,197,94,0.13)' },
-                ]}
-              >
-                <Feather
-                  name="radio"
-                  size={22}
-                  color="#22C55E"
-                />
-              </View>
+          <NavigationCard
+            icon="layers"
+            title="المسلسلات"
+            subtitle={`${series.length} مسلسل`}
+            color="#A855F7"
+            colors={colors}
+            onPress={() => router.push('/series')}
+          />
 
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: colors.foreground },
-                ]}
-              >
-                القنوات
-              </Text>
-
-              <Text
-                style={[
-                  styles.quickCount,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                {channels.length} قناة
-              </Text>
-            </Pressable>
-
-            <Pressable
-              focusable
-              onPress={() => router.push('/movies')}
-              style={({ pressed, focused }) => [
-                styles.quickCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <View
-                style={[
-                  styles.quickIcon,
-                  { backgroundColor: 'rgba(59,130,246,0.13)' },
-                ]}
-              >
-                <Feather
-                  name="film"
-                  size={22}
-                  color="#3B82F6"
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: colors.foreground },
-                ]}
-              >
-                الأفلام
-              </Text>
-
-              <Text
-                style={[
-                  styles.quickCount,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                {movies.length} فيلم
-              </Text>
-            </Pressable>
-
-            <Pressable
-              focusable
-              onPress={() => router.push('/series')}
-              style={({ pressed, focused }) => [
-                styles.quickCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <View
-                style={[
-                  styles.quickIcon,
-                  { backgroundColor: 'rgba(168,85,247,0.13)' },
-                ]}
-              >
-                <Feather
-                  name="layers"
-                  size={22}
-                  color="#A855F7"
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: colors.foreground },
-                ]}
-              >
-                المسلسلات
-              </Text>
-
-              <Text
-                style={[
-                  styles.quickCount,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                {series.length} مسلسل
-              </Text>
-            </Pressable>
-
-            <Pressable
-              focusable
-              onPress={() => router.push('/match-day')}
-              style={({ pressed, focused }) => [
-                styles.quickCard,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: focused
-                    ? colors.primary
-                    : colors.border,
-                },
-                pressed && styles.pressed,
-                focused && styles.focused,
-              ]}
-            >
-              <View
-                style={[
-                  styles.quickIcon,
-                  { backgroundColor: 'rgba(249,115,22,0.13)' },
-                ]}
-              >
-                <Feather
-                  name="calendar"
-                  size={22}
-                  color="#F97316"
-                />
-              </View>
-
-              <Text
-                style={[
-                  styles.quickTitle,
-                  { color: colors.foreground },
-                ]}
-              >
-                مباريات اليوم
-              </Text>
-
-              <Text
-                style={[
-                  styles.quickCount,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                النتائج والمباريات
-              </Text>
-            </Pressable>
-          </View>
+          <NavigationCard
+            icon="calendar"
+            title="مباريات اليوم"
+            subtitle="النتائج والمواعيد"
+            color="#F97316"
+            colors={colors}
+            onPress={() => router.push('/match-day')}
+          />
         </View>
 
-        {/* DEMO NOTICE */}
+        {/* DEMO MODE */}
         {demoMode ? (
           <View
             style={[
@@ -727,7 +407,7 @@ export default function HomeScreen() {
             ]}
           >
             <Feather
-              name="cloud-off"
+              name="info"
               size={17}
               color={colors.primary}
             />
@@ -754,8 +434,8 @@ export default function HomeScreen() {
                 backgroundColor: colors.card,
                 borderColor: colors.destructive,
               },
-              pressed && styles.pressed,
               focused && styles.focused,
+              pressed && styles.pressed,
             ]}
           >
             <Feather
@@ -770,7 +450,7 @@ export default function HomeScreen() {
                 { color: colors.destructive },
               ]}
             >
-              {lastError} {t('home_retry_hint')}
+              {lastError} · اضغط لإعادة المحاولة
             </Text>
           </Pressable>
         ) : null}
@@ -791,23 +471,28 @@ export default function HomeScreen() {
               contentContainerStyle={styles.mediaList}
               showsHorizontalScrollIndicator={false}
               renderItem={({ item, index }) => {
-                const progressRatio =
-                  item.durationSeconds
+                const progress =
+                  item.durationSeconds > 0
                     ? Math.min(
                         1,
                         item.positionSeconds /
-                          item.durationSeconds
+                          item.durationSeconds,
                       )
                     : 0;
 
                 return (
                   <Pressable
-                    ref={continueRowFocus.setRef(index)}
-                    {...continueRowFocus.focusProps(index)}
+                    ref={continueFocus.setRef(index)}
+                    {...continueFocus.focusProps(index)}
                     focusable
                     onPress={() => resumeItem(item)}
                     style={({ pressed, focused }) => [
                       styles.continueItem,
+                      {
+                        borderColor: focused
+                          ? colors.primary
+                          : 'transparent',
+                      },
                       focused && styles.focused,
                       pressed && styles.pressed,
                     ]}
@@ -821,35 +506,31 @@ export default function HomeScreen() {
                       {item.posterUrl ? (
                         <Image
                           source={{ uri: item.posterUrl }}
-                          style={styles.continueImage}
+                          style={StyleSheet.absoluteFill}
                           contentFit="cover"
                         />
                       ) : (
                         <Feather
                           name="film"
-                          size={25}
+                          size={26}
                           color={colors.mutedForeground}
                         />
                       )}
 
-                      <View
-                        style={styles.continuePlay}
-                      >
+                      <View style={styles.playCircle}>
                         <Feather
                           name="play"
-                          size={15}
+                          size={16}
                           color="#FFFFFF"
                         />
                       </View>
 
-                      <View
-                        style={styles.progressTrack}
-                      >
+                      <View style={styles.progressTrack}>
                         <View
                           style={[
                             styles.progressFill,
                             {
-                              width: `${progressRatio * 100}%`,
+                              width: `${progress * 100}%`,
                               backgroundColor: colors.primary,
                             },
                           ]}
@@ -865,6 +546,15 @@ export default function HomeScreen() {
                       ]}
                     >
                       {item.title}
+                    </Text>
+
+                    <Text
+                      style={[
+                        styles.continueSubtitle,
+                        { color: colors.mutedForeground },
+                      ]}
+                    >
+                      متابعة التشغيل
                     </Text>
                   </Pressable>
                 );
@@ -940,8 +630,8 @@ export default function HomeScreen() {
         {/* LIVE CHANNELS */}
         <View style={styles.section}>
           <SectionTitle
-            title={t('home_live_channels')}
-            count={`${channels.length} ${t('channel_unit')}`}
+            title="القنوات المباشرة"
+            count={`${channels.length} قناة`}
             onPress={() => {
               void loadAll('channels');
               router.push('/channels');
@@ -950,7 +640,7 @@ export default function HomeScreen() {
 
           {channels.length > 0 ? (
             <FlatList
-              data={channels.slice(0, 6)}
+              data={channels.slice(0, 8)}
               horizontal
               inverted
               keyExtractor={(item) => item.id}
@@ -978,8 +668,8 @@ export default function HomeScreen() {
         {/* MOVIES */}
         <View style={styles.section}>
           <SectionTitle
-            title={t('home_featured_movies')}
-            count={`${movies.length} ${t('movie_unit')}`}
+            title="أحدث الأفلام"
+            count={`${movies.length} فيلم`}
             onPress={() => {
               void loadAll('movies');
               router.push('/movies');
@@ -988,7 +678,7 @@ export default function HomeScreen() {
 
           {movies.length > 0 ? (
             <FlatList
-              data={movies.slice(0, 8)}
+              data={movies.slice(0, 10)}
               horizontal
               inverted
               keyExtractor={(item) => item.id}
@@ -1016,8 +706,8 @@ export default function HomeScreen() {
         {/* SERIES */}
         <View style={styles.section}>
           <SectionTitle
-            title={t('home_series_worth')}
-            count={`${series.length} ${t('series_unit')}`}
+            title="المسلسلات"
+            count={`${series.length} مسلسل`}
             onPress={() => {
               void loadAll('series');
               router.push('/series');
@@ -1026,7 +716,7 @@ export default function HomeScreen() {
 
           {series.length > 0 ? (
             <FlatList
-              data={series.slice(0, 8)}
+              data={series.slice(0, 10)}
               horizontal
               inverted
               keyExtractor={(item) => item.id}
@@ -1075,8 +765,8 @@ export default function HomeScreen() {
               ]}
             >
               <Feather
-                name="calendar"
-                size={19}
+                name="shield"
+                size={20}
                 color={
                   expiryInfo.expired
                     ? colors.destructive
@@ -1165,9 +855,158 @@ export default function HomeScreen() {
   );
 }
 
-/**
- * قسم فارغ عند عدم وجود محتوى.
- */
+/* ---------------------------------------
+   Reusable UI components
+--------------------------------------- */
+
+function HeaderButton({
+  icon,
+  label,
+  colors,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Feather>['name'];
+  label: string;
+  colors: ReturnType<typeof useColors>;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      focusable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed, focused }) => [
+        styles.headerButton,
+        {
+          backgroundColor: colors.card,
+          borderColor: focused
+            ? colors.primary
+            : colors.border,
+        },
+        focused && styles.focused,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Feather
+        name={icon}
+        size={18}
+        color={colors.foreground}
+      />
+    </Pressable>
+  );
+}
+
+function ActionButton({
+  label,
+  icon,
+  onPress,
+  primary = false,
+}: {
+  label: string;
+  icon: React.ComponentProps<typeof Feather>['name'];
+  onPress: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      focusable
+      onPress={onPress}
+      style={({ pressed, focused }) => [
+        styles.actionButton,
+        primary
+          ? styles.actionPrimary
+          : styles.actionSecondary,
+        focused && styles.actionFocused,
+        pressed && styles.pressed,
+      ]}
+    >
+      <Feather
+        name={icon}
+        size={16}
+        color="#FFFFFF"
+      />
+
+      <Text style={styles.actionText}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function NavigationCard({
+  icon,
+  title,
+  subtitle,
+  color,
+  colors,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof Feather>['name'];
+  title: string;
+  subtitle: string;
+  color: string;
+  colors: ReturnType<typeof useColors>;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      focusable
+      onPress={onPress}
+      style={({ pressed, focused }) => [
+        styles.navigationCard,
+        {
+          backgroundColor: colors.card,
+          borderColor: focused
+            ? colors.primary
+            : colors.border,
+        },
+        focused && styles.focused,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View
+        style={[
+          styles.navigationIcon,
+          { backgroundColor: `${color}20` },
+        ]}
+      >
+        <Feather
+          name={icon}
+          size={22}
+          color={color}
+        />
+      </View>
+
+      <View style={styles.navigationText}>
+        <Text
+          style={[
+            styles.navigationTitle,
+            { color: colors.foreground },
+          ]}
+        >
+          {title}
+        </Text>
+
+        <Text
+          style={[
+            styles.navigationSubtitle,
+            { color: colors.mutedForeground },
+          ]}
+        >
+          {subtitle}
+        </Text>
+      </View>
+
+      <Feather
+        name="chevron-left"
+        size={16}
+        color={colors.mutedForeground}
+      />
+    </Pressable>
+  );
+}
+
 function EmptySection({
   text,
   colors,
@@ -1203,6 +1042,10 @@ function EmptySection({
   );
 }
 
+/* ---------------------------------------
+   Styles
+--------------------------------------- */
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -1216,9 +1059,9 @@ const styles = StyleSheet.create({
   },
 
   loadingIcon: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
+    width: 70,
+    height: 70,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1235,8 +1078,9 @@ const styles = StyleSheet.create({
   },
 
   header: {
-    paddingHorizontal: 22,
-    paddingBottom: 18,
+    paddingHorizontal: 24,
+    paddingBottom: 13,
+    minHeight: 68,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1244,58 +1088,48 @@ const styles = StyleSheet.create({
 
   headerActions: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 9,
   },
 
   headerButton: {
     width: 42,
     height: 42,
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  welcome: {
+  heroWrapper: {
     paddingHorizontal: 22,
-    marginBottom: 18,
+  },
+
+  hero: {
+    height: 225,
+    borderRadius: 23,
+    overflow: 'hidden',
+    backgroundColor: '#101827',
+  },
+
+  heroTop: {
+    position: 'absolute',
+    top: 15,
+    left: 17,
+    right: 17,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
 
-  welcomeText: {
-    flex: 1,
-    alignItems: 'flex-end',
-    gap: 5,
-  },
-
-  welcomeEyebrow: {
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 11,
-  },
-
-  welcomeTitle: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 27,
-    textAlign: 'right',
-  },
-
-  welcomeDescription: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 12,
-    textAlign: 'right',
-  },
-
-  liveIndicator: {
+  liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
-    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: 20,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    marginLeft: 10,
+    backgroundColor: 'rgba(0,0,0,0.48)',
   },
 
   liveDot: {
@@ -1305,54 +1139,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#22C55E',
   },
 
-  liveIndicatorText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 10,
-    letterSpacing: 1,
-  },
-
-  heroContainer: {
-    marginHorizontal: 20,
-    height: 270,
-    borderRadius: 25,
-    overflow: 'hidden',
-    backgroundColor: '#101827',
-  },
-
-  heroImage: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-  },
-
-  heroTop: {
-    position: 'absolute',
-    top: 17,
-    left: 18,
-    right: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-
-  heroTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-  },
-
-  heroTagDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 5,
-    backgroundColor: '#22C55E',
-  },
-
-  heroTagText: {
+  liveBadgeText: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
     fontSize: 10,
@@ -1361,137 +1148,124 @@ const styles = StyleSheet.create({
 
   heroContent: {
     position: 'absolute',
-    left: 19,
-    right: 19,
-    bottom: 19,
+    left: 22,
+    right: 22,
+    bottom: 18,
     alignItems: 'flex-end',
-    gap: 8,
+    gap: 7,
   },
 
-  heroSubtitle: {
-    color: 'rgba(255,255,255,0.8)',
+  heroEyebrow: {
+    color: 'rgba(255,255,255,0.78)',
     fontFamily: 'Inter_500Medium',
-    fontSize: 12,
-    textAlign: 'right',
+    fontSize: 11,
   },
 
   heroTitle: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
-    fontSize: 26,
+    fontSize: 25,
     textAlign: 'right',
   },
 
   heroDescription: {
     color: 'rgba(255,255,255,0.75)',
     fontFamily: 'Inter_400Regular',
-    fontSize: 12,
+    fontSize: 11,
     textAlign: 'right',
   },
 
-  heroButtons: {
+  heroActions: {
     flexDirection: 'row',
     gap: 9,
-    marginTop: 7,
+    marginTop: 5,
   },
 
-  heroPrimaryButton: {
+  actionButton: {
+    minHeight: 39,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    borderWidth: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+
+  actionPrimary: {
+    backgroundColor: '#E50914',
+    borderColor: '#E50914',
+  },
+
+  actionSecondary: {
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderColor: 'rgba(255,255,255,0.45)',
+  },
+
+  actionFocused: {
+    borderColor: '#FFFFFF',
+    transform: [{ scale: 1.06 }],
+  },
+
+  actionText: {
+    color: '#FFFFFF',
+    fontFamily: 'Inter_700Bold',
+    fontSize: 11,
+  },
+
+  navigation: {
+    paddingHorizontal: 22,
+    marginTop: 17,
+    flexDirection: 'row',
+    gap: 10,
+  },
+
+  navigationCard: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 70,
+    borderWidth: 1,
+    borderRadius: 15,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+
+  navigationIcon: {
+    width: 39,
+    height: 39,
     borderRadius: 12,
-    borderWidth: 2,
-    paddingHorizontal: 15,
-    paddingVertical: 11,
-  },
-
-  heroPrimaryText: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 11,
-  },
-
-  heroSecondaryButton: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.35)',
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    paddingHorizontal: 13,
-    paddingVertical: 11,
+    justifyContent: 'center',
   },
 
-  heroSecondaryText: {
-    color: '#FFFFFF',
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 11,
-  },
-
-  quickNavigation: {
-    marginTop: 27,
-    paddingHorizontal: 20,
-  },
-
-  quickNavigationHeader: {
-    alignItems: 'flex-end',
-    gap: 4,
-    marginBottom: 13,
-  },
-
-  quickNavigationTitle: {
-    fontFamily: 'Inter_700Bold',
-    fontSize: 17,
-  },
-
-  quickNavigationSubtitle: {
-    fontFamily: 'Inter_400Regular',
-    fontSize: 11,
-  },
-
-  quickGrid: {
-    flexDirection: 'row-reverse',
-    gap: 9,
-  },
-
-  quickCard: {
+  navigationText: {
     flex: 1,
     minWidth: 0,
-    borderRadius: 17,
-    borderWidth: 1,
-    paddingVertical: 13,
-    paddingHorizontal: 5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
+    alignItems: 'flex-end',
+    gap: 4,
   },
 
-  quickIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  quickTitle: {
+  navigationTitle: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 10,
-    textAlign: 'center',
+    fontSize: 11,
+    textAlign: 'right',
   },
 
-  quickCount: {
+  navigationSubtitle: {
     fontFamily: 'Inter_400Regular',
     fontSize: 9,
-    textAlign: 'center',
+    textAlign: 'right',
   },
 
   notice: {
-    marginHorizontal: 20,
-    marginTop: 17,
-    borderRadius: 14,
+    marginHorizontal: 22,
+    marginTop: 15,
+    padding: 11,
     borderWidth: 1,
-    padding: 12,
+    borderRadius: 13,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 9,
@@ -1505,11 +1279,11 @@ const styles = StyleSheet.create({
   },
 
   errorBox: {
-    marginHorizontal: 20,
-    marginTop: 14,
-    borderRadius: 14,
-    borderWidth: 1,
+    marginHorizontal: 22,
+    marginTop: 13,
     padding: 12,
+    borderWidth: 1,
+    borderRadius: 13,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 9,
@@ -1523,20 +1297,20 @@ const styles = StyleSheet.create({
   },
 
   section: {
-    marginTop: 28,
+    marginTop: 24,
   },
 
   channelList: {
-    paddingHorizontal: 20,
-    gap: 11,
+    paddingHorizontal: 22,
+    gap: 12,
   },
 
   channelItem: {
-    width: 250,
+    width: 235,
   },
 
   mediaList: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 22,
     gap: 14,
   },
 
@@ -1545,33 +1319,29 @@ const styles = StyleSheet.create({
   },
 
   continueItem: {
-    width: 154,
-    gap: 8,
+    width: 150,
+    padding: 3,
+    borderWidth: 2,
     borderRadius: 14,
+    gap: 6,
   },
 
   continuePoster: {
-    width: 154,
-    height: 91,
-    borderRadius: 14,
+    width: 140,
+    height: 84,
+    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  continueImage: {
-    ...StyleSheet.absoluteFillObject,
-    width: '100%',
-    height: '100%',
-  },
-
-  continuePlay: {
+  playCircle: {
     width: 34,
     height: 34,
-    borderRadius: 20,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.65)',
   },
 
   progressTrack: {
@@ -1580,7 +1350,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 4,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.65)',
   },
 
   progressFill: {
@@ -1593,14 +1363,20 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
 
+  continueSubtitle: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 9,
+    textAlign: 'right',
+  },
+
   emptySection: {
-    marginHorizontal: 20,
-    minHeight: 85,
+    marginHorizontal: 22,
+    minHeight: 80,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
   },
 
   emptyText: {
@@ -1609,9 +1385,9 @@ const styles = StyleSheet.create({
   },
 
   expiryCard: {
-    marginHorizontal: 20,
-    marginTop: 28,
-    borderRadius: 17,
+    marginHorizontal: 22,
+    marginTop: 25,
+    borderRadius: 15,
     borderWidth: 1,
     padding: 13,
     flexDirection: 'row-reverse',
@@ -1620,9 +1396,9 @@ const styles = StyleSheet.create({
   },
 
   expiryIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1645,10 +1421,10 @@ const styles = StyleSheet.create({
   },
 
   daysBadge: {
-    minWidth: 48,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    minWidth: 46,
+    borderRadius: 11,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
     alignItems: 'center',
   },
 
@@ -1664,28 +1440,28 @@ const styles = StyleSheet.create({
 
   footer: {
     alignItems: 'center',
-    marginTop: 28,
+    marginTop: 25,
     gap: 5,
   },
 
   footerTitle: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 12,
+    fontSize: 11,
     letterSpacing: 2,
   },
 
   footerSubtitle: {
     fontFamily: 'Inter_400Regular',
-    fontSize: 10,
+    fontSize: 9,
   },
 
   pressed: {
-    opacity: 0.75,
+    opacity: 0.78,
   },
 
   focused: {
     borderWidth: 2,
     borderColor: '#FFFFFF',
-    transform: [{ scale: 1.025 }],
+    transform: [{ scale: 1.035 }],
   },
 });
