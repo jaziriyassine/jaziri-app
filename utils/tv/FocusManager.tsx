@@ -1,105 +1,125 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { useCallback, useRef, useState } from 'react';
 import { findNodeHandle, Platform } from 'react-native';
 
-/**
- * FocusManager
- * ------------
- * منطق التركيز الافتراضي لأندرويد (البحث الهندسي عن أقرب عنصر) يخطئ غالبًا
- * في هذا التطبيق بسبب استعمال FlatList بخاصية `inverted` لدعم RTL — العنصر
- * "الأول" بصريًا ليس بالضرورة "الأول" في الترتيب الذي يحسبه محرك التركيز،
- * فيصير التنقل بالـD-pad بين الصفوف يقفز لعنصر خاطئ أو "يعلق".
- *
- * الحل: نربط صراحة nextFocusUp/Down/Left/Right (خاصية Android أصلية في
- * React Native) بمقابض العناصر الحقيقية (node handles) بدل الاعتماد على
- * التخمين الهندسي.
- *
- * الاستعمال:
- *   const grid = useFocusGrid('channels-list');
- *   <Pressable ref={grid.setRef(row, col)} {...grid.focusProps(row, col)} />
- */
+type FocusNode = number | null;
+type FocusRef = (node: unknown) => void;
 
-type NodeMap = Map<string, number | null>;
-
-const key = (row: number, col: number) => `${row}:${col}`;
+const gridKey = (row: number, col: number) =>
+  `${row}:${col}`;
 
 export function useFocusGrid(_gridId?: string) {
-  const nodes = useRef<NodeMap>(new Map()).current;
-  // نجبر إعادة رسم واحدة بعد أول تركيب باش تتوفر كل المقابض (refs) قبل ما
-  // نحسب nextFocus* — التركيب الأول يسجّل المراجع لكن الحساب يحتاج "تمريرة" ثانية.
-  const [, forceRerender] = useState(0);
-  useEffect(() => {
-    const timeout = setTimeout(() => forceRerender((tick) => tick + 1), 0);
-    return () => clearTimeout(timeout);
-  }, []);
+  const nodes = useRef<Map<string, FocusNode>>(new Map());
+  const refs = useRef<Map<string, FocusRef>>(new Map());
+  const [, refresh] = useState(0);
 
-  const setRef = useCallback((row: number, col: number) => (node: unknown) => {
-    const handle = node ? findNodeHandle(node as never) : null;
-    nodes.set(key(row, col), handle);
-  }, [nodes]);
+  const setRef = useCallback(
+    (row: number, col: number): FocusRef => {
+      const id = gridKey(row, col);
 
-  const handleOf = useCallback((row: number, col: number): number | undefined => {
-    const handle = nodes.get(key(row, col));
-    return handle ?? undefined;
-  }, [nodes]);
+      const existing = refs.current.get(id);
+      if (existing) return existing;
 
-  const focusProps = useCallback((row: number, col: number) => {
-    if (Platform.OS !== 'android') return {};
-    const up = handleOf(row - 1, col);
-    const down = handleOf(row + 1, col);
-    // Android/RN RTL + inverted can double-reverse the visual order.
-    // Keep remote semantics literal: LEFT -> previous visual item, RIGHT -> next visual item.
-    const left = handleOf(row, col - 1);
-    const right = handleOf(row, col + 1);
-    return {
-      ...(up !== undefined ? { nextFocusUp: up } : {}),
-      ...(down !== undefined ? { nextFocusDown: down } : {}),
-      ...(left !== undefined ? { nextFocusLeft: left } : {}),
-      ...(right !== undefined ? { nextFocusRight: right } : {}),
-    } as Record<string, number>;
-  }, [handleOf]);
+      const callback: FocusRef = (node) => {
+        const handle = node
+          ? findNodeHandle(node as never)
+          : null;
+
+        const previous = nodes.current.get(id);
+
+        if (previous === handle) return;
+
+        if (handle === null) {
+          nodes.current.delete(id);
+        } else {
+          nodes.current.set(id, handle);
+        }
+
+        refresh((value) => value + 1);
+      };
+
+      refs.current.set(id, callback);
+      return callback;
+    },
+    []
+  );
+
+  const focusProps = useCallback(
+    (row: number, col: number) => {
+      if (Platform.OS !== 'android') return {};
+
+      const getHandle = (
+        targetRow: number,
+        targetCol: number
+      ) => nodes.current.get(
+        gridKey(targetRow, targetCol)
+      );
+
+      const up = getHandle(row - 1, col);
+      const down = getHandle(row + 1, col);
+      const left = getHandle(row, col - 1);
+      const right = getHandle(row, col + 1);
+
+      return {
+        ...(up != null ? { nextFocusUp: up } : {}),
+        ...(down != null ? { nextFocusDown: down } : {}),
+        ...(left != null ? { nextFocusLeft: left } : {}),
+        ...(right != null ? { nextFocusRight: right } : {}),
+      } as Record<string, number>;
+    },
+    []
+  );
 
   return { setRef, focusProps };
 }
 
 export type FocusGrid = ReturnType<typeof useFocusGrid>;
 
-/**
- * useRowFocus
- * -----------
- * نفس فكرة useFocusGrid لكن مبسّطة لصف أفقي واحد فقط (بدون up/down)، مخصّصة
- * للصفوف الأفقية في التطبيق والتي كانت تعتمد على
- * خوارزمية التركيز الهندسية الافتراضية لأندرويد — وهي بالضبط الخوارزمية التي
- * تنكسر مع `inverted` (راجع التعليق أعلى useFocusGrid)، وهذا سبب انعكاس
- * أزرار يمين/يسار على الريموت في تلك القوائم. كل قائمة يجب أن تستعمل نسخة
- * مستقلة من هذا الـHook (استدعاء منفصل لكل FlatList) حتى لا تتشارك الفهارس.
- *
- * الاستعمال:
- *   const row = useRowFocus();
- *   <Pressable ref={row.setRef(index)} {...row.focusProps(index)} />
- */
 export function useRowFocus() {
-  const nodes = useRef<Map<number, number | null>>(new Map()).current;
-  const [, forceRerender] = useState(0);
-  useEffect(() => {
-    const timeout = setTimeout(() => forceRerender((tick) => tick + 1), 0);
-    return () => clearTimeout(timeout);
-  }, []);
+  const nodes = useRef<Map<number, FocusNode>>(new Map());
+  const refs = useRef<Map<number, FocusRef>>(new Map());
+  const [, refresh] = useState(0);
 
-  const setRef = useCallback((index: number) => (node: unknown) => {
-    const handle = node ? findNodeHandle(node as never) : null;
-    nodes.set(index, handle);
-  }, [nodes]);
+  const setRef = useCallback(
+    (index: number): FocusRef => {
+      const existing = refs.current.get(index);
+      if (existing) return existing;
+
+      const callback: FocusRef = (node) => {
+        const handle = node
+          ? findNodeHandle(node as never)
+          : null;
+
+        const previous = nodes.current.get(index);
+
+        if (previous === handle) return;
+
+        if (handle === null) {
+          nodes.current.delete(index);
+        } else {
+          nodes.current.set(index, handle);
+        }
+
+        refresh((value) => value + 1);
+      };
+
+      refs.current.set(index, callback);
+      return callback;
+    },
+    []
+  );
 
   const focusProps = useCallback((index: number) => {
     if (Platform.OS !== 'android') return {};
-    // Keep D-pad semantics aligned with the visible order.
-    const left = nodes.get(index - 1) ?? undefined;
-    const right = nodes.get(index + 1) ?? undefined;
+
+    const left = nodes.current.get(index - 1);
+    const right = nodes.current.get(index + 1);
+
     return {
-      ...(left !== undefined ? { nextFocusLeft: left } : {}),
-      ...(right !== undefined ? { nextFocusRight: right } : {}),
+      ...(left != null ? { nextFocusLeft: left } : {}),
+      ...(right != null ? { nextFocusRight: right } : {}),
     } as Record<string, number>;
-  }, [nodes]);
+  }, []);
 
   return { setRef, focusProps };
 }
