@@ -7,11 +7,29 @@ import { useLibrary } from '@/context/LibraryContext';
 import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
 import type { Channel } from '@/data/catalog';
 
-export function ChannelCard({ channel, onPress, showFavorite = true, focusRef, focusProps }: { channel: Channel; onPress: () => void; showFavorite?: boolean; focusRef?: React.Ref<React.ComponentRef<typeof Pressable>>; focusProps?: Record<string, number> }) {
+type Props = {
+  channel: Channel;
+  onPress: () => void;
+  showFavorite?: boolean;
+  variant?: 'list' | 'grid';
+  focusRef?: React.Ref<React.ComponentRef<typeof Pressable>>;
+  focusProps?: Record<string, number>;
+};
+
+export function ChannelCard({
+  channel,
+  onPress,
+  showFavorite = true,
+  variant = 'list',
+  focusRef,
+  focusProps,
+}: Props) {
   const colors = useColors();
   const { isFavorite, toggleFavorite } = useLibrary();
   const favorite = isFavorite('channel', channel.id);
   const { focused, onFocus, onBlur } = useFocusHighlight();
+  const isGrid = variant === 'grid';
+
   return (
     <Pressable
       ref={focusRef}
@@ -21,20 +39,30 @@ export function ChannelCard({ channel, onPress, showFavorite = true, focusRef, f
       onBlur={onBlur}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={'تشغيل قناة ' + channel.name}
       style={({ pressed }) => [
         styles.card,
+        isGrid ? styles.gridCard : styles.listCard,
         { backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border },
         focused && [styles.focused, { shadowColor: colors.primary }],
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.logo, { backgroundColor: colors.muted }]}>
-        {channel.logoUrl ? <Image source={{ uri: channel.logoUrl }} style={styles.image} contentFit="contain" cachePolicy="memory-disk" /> : <Feather name="tv" size={25} color={colors.primary} />}
+      <View style={[styles.logo, isGrid ? styles.gridLogo : styles.listLogo, { backgroundColor: colors.muted }]}>
+        {channel.logoUrl ? (
+          <Image source={{ uri: channel.logoUrl }} style={styles.image} contentFit="contain" cachePolicy="memory-disk" transition={150} />
+        ) : (
+          <Feather name="tv" size={isGrid ? 31 : 25} color={colors.primary} />
+        )}
       </View>
-      <View style={styles.info}>
-        <Text numberOfLines={1} style={[styles.name, { color: colors.foreground }]}>{channel.name}</Text>
-        <Text style={[styles.category, { color: colors.mutedForeground }]}>{channel.category}</Text>
+
+      <View style={[styles.info, isGrid ? styles.gridInfo : styles.listInfo]}>
+        <Text numberOfLines={1} style={[styles.name, isGrid ? styles.gridName : null, { color: colors.foreground }]}>
+          {channel.name}
+        </Text>
+        <Text numberOfLines={1} style={[styles.category, { color: colors.mutedForeground }]}>{channel.category}</Text>
       </View>
+
       {showFavorite ? (
         <Pressable
           focusable
@@ -42,12 +70,13 @@ export function ChannelCard({ channel, onPress, showFavorite = true, focusRef, f
           accessibilityLabel={favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
           accessibilityRole="button"
           onPress={() => void toggleFavorite({ id: channel.id, kind: 'channel', title: channel.name, posterUrl: channel.logoUrl })}
-          style={styles.favoriteButton}
+          style={[styles.favoriteButton, isGrid ? styles.gridFavorite : null, { backgroundColor: isGrid ? colors.background : 'transparent' }]}
         >
-          <Feather name="star" size={16} color={favorite ? colors.accent : colors.mutedForeground} />
+          <Feather name="star" size={isGrid ? 15 : 16} color={favorite ? colors.accent : colors.mutedForeground} />
         </Pressable>
       ) : null}
-      <View style={[styles.live, { backgroundColor: colors.accent }]}>
+
+      <View style={[styles.live, isGrid ? styles.gridLive : null, { backgroundColor: colors.accent }]}>
         <View style={styles.liveDot} />
         <Text style={styles.liveText}>مباشر</Text>
       </View>
@@ -56,16 +85,25 @@ export function ChannelCard({ channel, onPress, showFavorite = true, focusRef, f
 }
 
 const styles = StyleSheet.create({
-  card: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 18, padding: 12, minHeight: 78 },
-  focused: { borderWidth: 2, transform: [{ scale: 1.02 }], shadowOpacity: 0.5, shadowRadius: 9, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
-  logo: { width: 50, height: 50, borderRadius: 15, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  card: { borderWidth: 1, overflow: 'hidden' },
+  listCard: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, borderRadius: 18, padding: 12, minHeight: 78 },
+  gridCard: { width: '100%', minHeight: 158, borderRadius: 20, paddingTop: 16, paddingBottom: 12, paddingHorizontal: 9, alignItems: 'center', justifyContent: 'center', gap: 9 },
+  focused: { borderWidth: 2, transform: [{ scale: 1.025 }], shadowOpacity: 0.48, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
+  logo: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  listLogo: { width: 50, height: 50, borderRadius: 15 },
+  gridLogo: { width: 70, height: 70, borderRadius: 20 },
   image: { width: '100%', height: '100%' },
-  info: { flex: 1, alignItems: 'flex-end', gap: 5 },
-  name: { fontFamily: 'Inter_600SemiBold', fontSize: 15 },
-  category: { fontFamily: 'Inter_400Regular', fontSize: 12 },
-  favoriteButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
+  info: { flex: 1, gap: 5 },
+  listInfo: { alignItems: 'flex-end' },
+  gridInfo: { width: '100%', alignItems: 'center', gap: 4 },
+  name: { fontFamily: 'Inter_600SemiBold', fontSize: 15, textAlign: 'right' },
+  gridName: { width: '100%', fontSize: 13, textAlign: 'center' },
+  category: { fontFamily: 'Inter_400Regular', fontSize: 11, textAlign: 'center' },
+  favoriteButton: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  gridFavorite: { position: 'absolute', top: 8, left: 8 },
   live: { borderRadius: 99, paddingHorizontal: 8, paddingVertical: 5, flexDirection: 'row-reverse', alignItems: 'center', gap: 4 },
+  gridLive: { paddingHorizontal: 9, paddingVertical: 4 },
   liveDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#FFFFFF' },
   liveText: { color: '#FFFFFF', fontFamily: 'Inter_600SemiBold', fontSize: 9 },
-  pressed: { opacity: 0.72 },
+  pressed: { opacity: 0.78 },
 });
