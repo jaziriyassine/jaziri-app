@@ -1,10 +1,12 @@
 
-name: Build Android APK
+name: Build JAZIRI IPTV Android
 
 on:
   workflow_dispatch:
+
   push:
-    branches: [main]
+    branches:
+      - main
     paths:
       - 'app/**'
       - 'assets/**'
@@ -24,27 +26,35 @@ on:
       - 'babel.config.js'
       - 'metro.config.js'
       - 'tsconfig.json'
-      - 'tsconfig.base.json'
       - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build-apk:
+
+    name: Build ${{ matrix.name }}
+
     runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
+    strategy:
+      fail-fast: false
 
-      - name: Free disk space
-        uses: jlumbroso/free-disk-space@main
-        with:
-          android: false
-          dotnet: true
-          haskell: true
-          large-packages: true
-          docker-images: true
-          swap-storage: true
-          tool-cache: true
+      matrix:
+        include:
+          - abi: arm64-v8a
+            name: ARM64
+            apk: jaziri-iptv-arm64.apk
+
+          - abi: armeabi-v7a
+            name: ARM32
+            apk: jaziri-iptv-arm32.apk
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -56,35 +66,67 @@ jobs:
         with:
           version: 9
 
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+      - name: Setup Java
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install workspace dependencies
+      - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Create .env for the app
+      - name: Create Firebase environment
+        shell: bash
+        env:
+          FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          SPORTMONKS_API_TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
+
         run: |
-          cat <<EOF > .env
-          EXPO_PUBLIC_FIREBASE_DATABASE_URL=${{ secrets.FIREBASE_DATABASE_URL }}
-          EXPO_PUBLIC_FIREBASE_API_KEY=${{ secrets.FIREBASE_API_KEY }}
-          EXPO_PUBLIC_FIREBASE_PROJECT_ID=${{ secrets.FIREBASE_PROJECT_ID }}
-          EXPO_PUBLIC_SPORTMONKS_API_TOKEN=${{ secrets.SPORTMONKS_API_TOKEN }}
-          EOF
+          set -e
 
-      - name: Generate native Android project
-        run: npx expo prebuild --platform android --no-install
+          test -n "$FIREBASE_DATABASE_URL"
+          test -n "$FIREBASE_API_KEY"
+          test -n "$FIREBASE_PROJECT_ID"
 
-      - name: Make gradlew executable
+          {
+            printf 'EXPO_PUBLIC_FIREBASE_DATABASE_URL=%s\n' "$FIREBASE_DATABASE_URL"
+            printf 'EXPO_PUBLIC_FIREBASE_API_KEY=%s\n' "$FIREBASE_API_KEY"
+            printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID"
+
+            if [ -n "$SPORTMONKS_API_TOKEN" ]; then
+              printf 'EXPO_PUBLIC_SPORTMONKS_API_TOKEN=%s\n' "$SPORTMONKS_API_TOKEN"
+            fi
+          } > .env
+
+      - name: Validate Expo configuration
+        run: pnpm exec expo config --type public > /dev/null
+
+      - name: Generate Android project
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Prepare Gradle
         run: chmod +x android/gradlew
 
-      - name: Build release APK
-        run: ./android/gradlew -p android assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+      - name: Build optimized APK
+        run: |
+          ./android/gradlew \
+            -p android \
+            assembleRelease \
+            --no-daemon \
+            -PreactNativeArchitectures=${{ matrix.abi }}
 
-      - name: Upload APK artifact
+      - name: Prepare APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk \
+            "dist/${{ matrix.apk }}"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: jaziri-iptv-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+          name: JAZIRI-IPTV-${{ matrix.name }}
+          path: dist/${{ matrix.apk }}
+          if-no-files-found: error
+          retention-days: 14
