@@ -1,5 +1,15 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,13 +17,34 @@ import { ChannelCard } from '@/components/ChannelCard';
 import { useApp } from '@/context/AppContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useColors } from '@/hooks/useColors';
-import { type FocusGrid, useFocusGrid } from '@/utils/tv/FocusManager';
+import {
+  type FocusGrid,
+  useFocusGrid,
+} from '@/utils/tv/FocusManager';
 import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
 import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
 
-function CategoryFilterPill({ grid, index, item, active, onPress }: { grid: FocusGrid; index: number; item: string; active: boolean; onPress: () => void }) {
+function CategoryFilterPill({
+  grid,
+  index,
+  item,
+  active,
+  onPress,
+}: {
+  grid: FocusGrid;
+  index: number;
+  item: string;
+  active: boolean;
+  onPress: () => void;
+}) {
   const colors = useColors();
-  const { focused, onFocus, onBlur } = useFocusHighlight();
+
+  const {
+    focused,
+    onFocus,
+    onBlur,
+  } = useFocusHighlight();
+
   return (
     <Pressable
       ref={grid.setRef(-1, index)}
@@ -24,11 +55,35 @@ function CategoryFilterPill({ grid, index, item, active, onPress }: { grid: Focu
       onPress={onPress}
       style={[
         styles.filter,
-        { backgroundColor: active ? colors.primary : colors.card, borderColor: active ? colors.primary : colors.border },
-        focused && [styles.filterFocused, { borderColor: colors.primary, shadowColor: colors.primary }],
+        {
+          backgroundColor: active
+            ? colors.primary
+            : colors.card,
+          borderColor: active
+            ? colors.primary
+            : colors.border,
+        },
+        focused && [
+          styles.filterFocused,
+          {
+            borderColor: colors.primary,
+            shadowColor: colors.primary,
+          },
+        ],
       ]}
     >
-      <Text style={[styles.filterText, { color: active ? colors.primaryForeground : colors.mutedForeground }]}>{item}</Text>
+      <Text
+        style={[
+          styles.filterText,
+          {
+            color: active
+              ? colors.primaryForeground
+              : colors.mutedForeground,
+          },
+        ]}
+      >
+        {item}
+      </Text>
     </Pressable>
   );
 }
@@ -36,63 +91,246 @@ function CategoryFilterPill({ grid, index, item, active, onPress }: { grid: Focu
 export default function ChannelsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { session, booting, channels, categoryNames, loading, loadMore, loadingMore, hasMore, lastError, refreshCatalog } = useApp();
+
+  const {
+    session,
+    booting,
+    channels,
+    categoryNames,
+    loading,
+    loadMore,
+    loadingMore,
+    hasMore,
+    lastError,
+    refreshCatalog,
+  } = useApp();
+
   const { t } = useLanguage();
+
   const [category, setCategory] = useState('الكل');
   const [query, setQuery] = useState('');
-  // شبكة تركيز D-pad: نربط عناصر التصنيف (الصف -1) بأول قناة في القائمة (الصف 0)
-  // صراحة، لأن FlatList الأفقي بخاصية inverted يخرّب خوارزمية التركيز الهندسية الافتراضية لأندرويد.
+
   const grid = useFocusGrid('channels-list');
+
+  useGlobalRemoteShortcuts({
+    guide: true,
+  });
+
   useEffect(() => {
-    if (!booting && !session) router.replace('/');
+    if (!booting && !session) {
+      router.replace('/');
+    }
   }, [booting, session]);
-  // زر GUIDE الفعلي على الريموت: يفتح دليل البرامج الكامل من شاشة القنوات كذلك.
-  // اختصارات الريموت: SEARCH يفتح البحث، MENU يفتح الإعدادات، GUIDE يفتح دليل البرامج (مناسب هون لأنها شاشة القنوات).
-  useGlobalRemoteShortcuts({ guide: true });
-  if (booting || !session) {
-    return <View style={[styles.root, styles.center, { backgroundColor: colors.background }]}><ActivityIndicator color={colors.primary} size="large" /></View>;
-  }
-  const categories = useMemo(
-    () => ['الكل', ...Array.from(new Set([...Object.values(categoryNames), ...channels.map((item) => item.category)]))],
-    [categoryNames, channels],
-  );
-  const normalizedQuery = query.trim().toLowerCase();
-  // البحث يشتغل عبر كل القنوات المحمّلة بغض النظر عن التصنيف المختار؛ التصنيف يُستعمل فقط لما البحث فارغ.
+
+  // أسماء الأقسام من الهيكل الجديد.
+  const categories = useMemo(() => {
+    const importedNames = Object.values(categoryNames)
+      .map((name) => name.trim())
+      .filter(Boolean);
+
+    const channelNames = channels
+      .map((item) => item.category.trim())
+      .filter(Boolean);
+
+    const available =
+      importedNames.length > 0
+        ? importedNames
+        : channelNames;
+
+    return [
+      'الكل',
+      ...Array.from(new Set(available)),
+    ];
+  }, [categoryNames, channels]);
+
+  useEffect(() => {
+    if (!categories.includes(category)) {
+      setCategory('الكل');
+    }
+  }, [categories, category]);
+
+  const normalizedQuery = query
+    .trim()
+    .toLowerCase();
+
   const filtered = useMemo(() => {
     if (normalizedQuery) {
-      return channels.filter((item) => `${item.name} ${item.category}`.toLowerCase().includes(normalizedQuery));
+      return channels.filter((item) =>
+        `${item.name} ${item.category}`
+          .toLowerCase()
+          .includes(normalizedQuery)
+      );
     }
-    return category === 'الكل' ? channels : channels.filter((item) => item.category === category);
+
+    return category === 'الكل'
+      ? channels
+      : channels.filter(
+          (item) => item.category === category
+        );
   }, [category, channels, normalizedQuery]);
+
+  if (booting || !session) {
+    return (
+      <View
+        style={[
+          styles.root,
+          styles.center,
+          { backgroundColor: colors.background },
+        ]}
+      >
+        <ActivityIndicator
+          color={colors.primary}
+          size="large"
+        />
+      </View>
+    );
+  }
+
   const emptyState = loading ? (
     <View style={styles.emptyState}>
       <ActivityIndicator color={colors.primary} />
-      <Text style={[styles.empty, { color: colors.mutedForeground }]}>{t('channels_loading')}</Text>
+      <Text
+        style={[
+          styles.empty,
+          { color: colors.mutedForeground },
+        ]}
+      >
+        {t('channels_loading')}
+      </Text>
     </View>
   ) : lastError ? (
     <View style={styles.emptyState}>
-      <Text style={[styles.empty, { color: colors.destructive }]}>{lastError}</Text>
-      <Pressable onPress={() => void refreshCatalog()} style={[styles.retry, { backgroundColor: colors.primary }]}>
-        <Text style={[styles.moreText, { color: colors.primaryForeground }]}>{t('retry')}</Text>
+      <Text
+        style={[
+          styles.empty,
+          { color: colors.destructive },
+        ]}
+      >
+        {lastError}
+      </Text>
+
+      <Pressable
+        onPress={() => void refreshCatalog()}
+        style={[
+          styles.retry,
+          { backgroundColor: colors.primary },
+        ]}
+      >
+        <Text
+          style={[
+            styles.moreText,
+            { color: colors.primaryForeground },
+          ]}
+        >
+          {t('retry')}
+        </Text>
       </Pressable>
     </View>
   ) : normalizedQuery ? (
-    <Text style={[styles.empty, { color: colors.mutedForeground }]}>{t('no_matching_results')}</Text>
+    <Text
+      style={[
+        styles.empty,
+        { color: colors.mutedForeground },
+      ]}
+    >
+      {t('no_matching_results')}
+    </Text>
   ) : (
-    <Text style={[styles.empty, { color: colors.mutedForeground }]}>{t('channels_empty')}</Text>
+    <Text
+      style={[
+        styles.empty,
+        { color: colors.mutedForeground },
+      ]}
+    >
+      {t('channels_empty')}
+    </Text>
   );
+
   return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor: colors.background,
+          paddingTop: insets.top,
+        },
+      ]}
+    >
       <View style={styles.top}>
-        <Pressable onPress={() => router.back()} style={styles.back}><Feather name="arrow-right" size={21} color={colors.foreground} /></Pressable>
-        <View style={styles.titleWrap}><Text style={[styles.eyebrow, { color: colors.primary }]}>{t('channels_eyebrow')}</Text><Text style={[styles.title, { color: colors.foreground }]}>{t('channels_title')}</Text></View>
-        <Pressable onPress={() => router.push('/guide')} accessibilityLabel={t('guide_open')} style={[styles.guideButton, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="list" size={16} color={colors.primary} />
-          <Text style={[styles.guideButtonText, { color: colors.primary }]}>{t('guide_open')}</Text>
+        <Pressable
+          onPress={() => router.back()}
+          style={styles.back}
+        >
+          <Feather
+            name="arrow-right"
+            size={21}
+            color={colors.foreground}
+          />
+        </Pressable>
+
+        <View style={styles.titleWrap}>
+          <Text
+            style={[
+              styles.eyebrow,
+              { color: colors.primary },
+            ]}
+          >
+            {t('channels_eyebrow')}
+          </Text>
+
+          <Text
+            style={[
+              styles.title,
+              { color: colors.foreground },
+            ]}
+          >
+            {t('channels_title')}
+          </Text>
+        </View>
+
+        <Pressable
+          onPress={() => router.push('/guide')}
+          accessibilityLabel={t('guide_open')}
+          style={[
+            styles.guideButton,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <Feather
+            name="list"
+            size={16}
+            color={colors.primary}
+          />
+
+          <Text
+            style={[
+              styles.guideButtonText,
+              { color: colors.primary },
+            ]}
+          >
+            {t('guide_open')}
+          </Text>
         </Pressable>
       </View>
-      <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <Feather name="search" size={17} color={colors.mutedForeground} />
+
+      <View
+        style={[
+          styles.search,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
+        <Feather
+          name="search"
+          size={17}
+          color={colors.mutedForeground}
+        />
+
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -101,20 +339,52 @@ export default function ChannelsScreen() {
           returnKeyType="search"
           autoCorrect={false}
           accessibilityLabel={t('channels_search_placeholder')}
-          style={[styles.input, { color: colors.foreground }]}
+          style={[
+            styles.input,
+            { color: colors.foreground },
+          ]}
         />
+
         {query ? (
-          <Pressable accessibilityLabel={t('clear_search')} accessibilityRole="button" onPress={() => setQuery('')} hitSlop={8}>
-            <Feather name="x-circle" size={17} color={colors.mutedForeground} />
+          <Pressable
+            accessibilityLabel={t('clear_search')}
+            accessibilityRole="button"
+            onPress={() => setQuery('')}
+            hitSlop={8}
+          >
+            <Feather
+              name="x-circle"
+              size={17}
+              color={colors.mutedForeground}
+            />
           </Pressable>
         ) : null}
       </View>
+
       <View style={styles.resultRow}>
-        <Text style={[styles.resultCount, { color: colors.mutedForeground }]}>
-          {normalizedQuery ? `${filtered.length} ${t('result_count')}` : `${filtered.length} ${t('channel_unit')}`}
+        <Text
+          style={[
+            styles.resultCount,
+            { color: colors.mutedForeground },
+          ]}
+        >
+          {normalizedQuery
+            ? `${filtered.length} ${t('result_count')}`
+            : `${filtered.length} ${t('channel_unit')}`}
         </Text>
-        {normalizedQuery ? <Text style={[styles.resultHint, { color: colors.mutedForeground }]}>{t('loaded_items_hint')}</Text> : null}
+
+        {normalizedQuery ? (
+          <Text
+            style={[
+              styles.resultHint,
+              { color: colors.mutedForeground },
+            ]}
+          >
+            {t('loaded_items_hint')}
+          </Text>
+        ) : null}
       </View>
+
       <FlatList
         data={filtered}
         numColumns={1}
@@ -127,23 +397,78 @@ export default function ChannelsScreen() {
         maxToRenderPerBatch={12}
         updateCellsBatchingPeriod={50}
         initialNumToRender={12}
-        contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 25, gap: 10 }}
-        ListHeaderComponent={normalizedQuery ? null : (
-          <FlatList
-            data={categories}
-            horizontal
-            inverted
-            keyExtractor={(item) => item}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filters}
-            renderItem={({ item, index }) => <CategoryFilterPill grid={grid} index={index} item={item} active={category === item} onPress={() => setCategory(item)} />}
-          />
-        )}
-        ListFooterComponent={hasMore.channels && !loading && !lastError && !normalizedQuery ? <Pressable onPress={() => loadMore('channels')} style={[styles.more, { backgroundColor: colors.card, borderColor: colors.border }]}><Text style={[styles.moreText, { color: colors.primary }]}>{loadingMore === 'channels' ? t('loading_more') : t('load_more')}</Text></Pressable> : null}
+        contentContainerStyle={{
+          padding: 20,
+          paddingBottom: insets.bottom + 25,
+          gap: 10,
+        }}
+        ListHeaderComponent={
+          normalizedQuery
+            ? null
+            : (
+                <FlatList
+                  data={categories}
+                  horizontal
+                  inverted
+                  keyExtractor={(item) => item}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.filters}
+                  renderItem={({ item, index }) => (
+                    <CategoryFilterPill
+                      grid={grid}
+                      index={index}
+                      item={item}
+                      active={category === item}
+                      onPress={() => setCategory(item)}
+                    />
+                  )}
+                />
+              )
+        }
+        ListFooterComponent={
+          hasMore.channels &&
+          !loading &&
+          !lastError &&
+          !normalizedQuery
+            ? (
+                <Pressable
+                  onPress={() => loadMore('channels')}
+                  style={[
+                    styles.more,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.moreText,
+                      { color: colors.primary },
+                    ]}
+                  >
+                    {loadingMore === 'channels'
+                      ? t('loading_more')
+                      : t('load_more')}
+                  </Text>
+                </Pressable>
+              )
+            : null
+        }
         renderItem={({ item, index }) => (
           <ChannelCard
             channel={item}
-            onPress={() => router.push({ pathname: '/player', params: { title: item.name, url: item.streamUrl, kind: 'live', channelId: item.id } })}
+            onPress={() =>
+              router.push({
+                pathname: '/player',
+                params: {
+                  title: item.name,
+                  url: item.streamUrl,
+                  kind: 'live',
+                  channelId: item.id,
+                },
+              })
+            }
             focusRef={grid.setRef(index, 0)}
             focusProps={grid.focusProps(index, 0)}
           />
@@ -155,27 +480,133 @@ export default function ChannelsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  center: { alignItems: 'center', justifyContent: 'center' },
-  top: { paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titleWrap: { alignItems: 'flex-end', gap: 4 },
-  eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 10, letterSpacing: 1.6 },
-  title: { fontFamily: 'Inter_700Bold', fontSize: 25 },
-  back: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#12192B', alignItems: 'center', justifyContent: 'center' },
-  search: { marginHorizontal: 20, height: 47, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
-  input: { flex: 1, textAlign: 'right', fontFamily: 'Inter_400Regular', fontSize: 13 },
-  resultRow: { marginHorizontal: 22, marginTop: 8, minHeight: 18, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  resultCount: { fontFamily: 'Inter_500Medium', fontSize: 10 },
-  resultHint: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
-  filters: { gap: 8, paddingBottom: 18 },
-  filter: { borderWidth: 1, borderRadius: 99, paddingHorizontal: 15, paddingVertical: 9 },
-  filterFocused: { borderWidth: 2, transform: [{ scale: 1.06 }], shadowOpacity: 0.55, shadowRadius: 8, shadowOffset: { width: 0, height: 0 }, elevation: 8 },
-  filterText: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
-  empty: { textAlign: 'center', paddingTop: 80, fontFamily: 'Inter_400Regular' },
-  more: { borderWidth: 1, borderRadius: 14, alignItems: 'center', paddingVertical: 13, marginTop: 10 },
-  emptyState: { alignItems: 'center', gap: 12, paddingTop: 80 },
-  retry: { borderRadius: 11, paddingHorizontal: 18, paddingVertical: 10 },
-  moreText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  guideButton: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 13, borderRadius: 12, borderWidth: 1 },
-  guideButtonText: { fontFamily: 'Inter_700Bold', fontSize: 11 },
+  root: {
+    flex: 1,
+  },
+  center: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  top: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  titleWrap: {
+    alignItems: 'flex-end',
+    gap: 4,
+  },
+  eyebrow: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 10,
+    letterSpacing: 1.6,
+  },
+  title: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 25,
+  },
+  back: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#12192B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  search: {
+    marginHorizontal: 20,
+    height: 47,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 13,
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+  },
+  input: {
+    flex: 1,
+    textAlign: 'right',
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+  },
+  resultRow: {
+    marginHorizontal: 22,
+    marginTop: 8,
+    minHeight: 18,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  resultCount: {
+    fontFamily: 'Inter_500Medium',
+    fontSize: 10,
+  },
+  resultHint: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 10,
+    textAlign: 'right',
+  },
+  filters: {
+    gap: 8,
+    paddingBottom: 18,
+  },
+  filter: {
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
+  },
+  filterFocused: {
+    borderWidth: 2,
+    transform: [{ scale: 1.06 }],
+    shadowOpacity: 0.55,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 8,
+  },
+  filterText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 11,
+  },
+  empty: {
+    textAlign: 'center',
+    paddingTop: 80,
+    fontFamily: 'Inter_400Regular',
+  },
+  more: {
+    borderWidth: 1,
+    borderRadius: 14,
+    alignItems: 'center',
+    paddingVertical: 13,
+    marginTop: 10,
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 80,
+  },
+  retry: {
+    borderRadius: 11,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  moreText: {
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
+  },
+  guideButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 38,
+    paddingHorizontal: 13,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  guideButtonText: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 11,
+  },
 });
