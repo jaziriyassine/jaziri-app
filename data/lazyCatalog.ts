@@ -39,41 +39,13 @@ const COLLECTION_PATHS: Record<'movies' | 'series', string> = {
   series: 'series_full_details',
 };
 
+const PAGE_CURSOR_PREFIX = 'lazy-v1';
+
 const encodePath = (path: string) =>
   path
     .split('/')
     .map(encodeURIComponent)
     .join('/');
-
-async function databaseGet<T>(
-  path: string,
-  params: Record<string, string> = {},
-): Promise<T> {
-  if (!isFirebaseConfigured()) {
-    throw new Error('Firebase غير مهيأ.');
-  }
-
-  const token = await getAuthToken();
-
-  const query = new URLSearchParams({
-    ...params,
-    auth: token,
-  });
-
-  const response = await fetch(
-    `${DATABASE_URL}/${encodePath(path)}.json?${query.toString()}`,
-  );
-
-  if (!response.ok) {
-    const message = await response.text();
-
-    throw new Error(
-      `Firebase ${response.status}: ${message}`,
-    );
-  }
-
-  return (await response.json()) as T;
-}
 
 function isObject(
   value: unknown,
@@ -85,9 +57,6 @@ function isObject(
   );
 }
 
-/**
- * ترتيب الفئات رقمياً إن كانت مفاتيحها أرقاماً.
- */
 function numericSort(keys: string[]): string[] {
   return [...keys].sort((a, b) => {
     const left = Number(a);
@@ -104,10 +73,6 @@ function numericSort(keys: string[]): string[] {
   });
 }
 
-/**
- * Firebase orderBy("$key") يستخدم ترتيب المفاتيح.
- * يجب أن نحافظ على الترتيب نفسه أثناء تقسيم الصفحات.
- */
 function firebaseKeySort(keys: string[]): string[] {
   return [...keys].sort((a, b) =>
     a.localeCompare(b),
@@ -127,9 +92,75 @@ function countKeys(value: unknown): number {
 }
 
 /**
+ * طلب Firebase مع:
+ * - مهلة زمنية.
+ * - تجديد Token عند 401 أو 403.
+ * - إعادة المحاولة مرة واحدة فقط.
+ */
+async function databaseGet<T>(
+  path: string,
+  params: Record<string, string> = {},
+): Promise<T> {
+  if (!isFirebaseConfigured()) {
+    throw new Error('Firebase غير مهيأ.');
+  }
+
+  const url = `${DATABASE_URL}/${encodePath(path)}.json`;
+
+  const execute = async (
+    forceRefresh: boolean,
+  ): Promise<Response> => {
+    const token = await getAuthToken(forceRefresh);
+
+    const query = new URLSearchParams({
+      ...params,
+      auth: token,
+    });
+
+    const controller = new AbortController();
+
+    const timeout = setTimeout(
+      () => controller.abort(),
+      20000,
+    );
+
+    try {
+      return await fetch(
+        `${url}?${query.toString()}`,
+        {
+          method: 'GET',
+          signal: controller.signal,
+        },
+      );
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  let response = await execute(false);
+
+  if (
+    response.status === 401 ||
+    response.status === 403
+  ) {
+    response = await execute(true);
+  }
+
+  if (!response.ok) {
+    const message = await response.text();
+
+    throw new Error(
+      `Firebase ${response.status}: ${message}`,
+    );
+  }
+
+  return (await response.json()) as T;
+}
+
+/**
  * إحصائيات القنوات:
- * قراءة أسماء الفئات وعدد القنوات فقط.
- * لا يتم تنزيل روابط البث.
+ * أسماء الفئات وعدد القنوات فقط.
+ * لا يتم تحميل روابط البث.
  */
 async function readChannelStats(): Promise<LazyCollectionStats> {
   const categoryKeys = await databaseGet<
@@ -194,9 +225,7 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
 
 /**
  * إحصائيات الأفلام والمسلسلات.
- *
- * يعتمد على catalog_index.
- * لا يتم تحميل عناصر المكتبة هنا.
+ * يعتمد على catalog_index ولا يحمل العناصر كاملة.
  */
 async function readMediaStats(
   collection: 'movies' | 'series',
@@ -209,7 +238,6 @@ async function readMediaStats(
       > | null
     >(
       INDEX_PATHS[collection],
-      { shallow: 'false' },
     ).catch(() => null),
 
     databaseGet<Record<string, unknown> | null>(
@@ -270,7 +298,7 @@ async function readMediaStats(
 }
 
 /**
- * إحصائيات المكتبة دون تحميل تفاصيل العناصر.
+ * إحصائيات المكتبة.
  */
 export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
   const [channels, movies, series] = await Promise.all([
@@ -341,17 +369,13 @@ export async function readLazyChannels(
 }
 
 /**
- * تحميل صفحة من الأفلام أو المسلسلات.
+ * تحميل صفحة من الأفلام أو المسلسلات داخل فئة واحدة.
  *
  * المسلسلات:
- * نقرأ info فقط حتى لا ننزّل المواسم والحلقات
- * أثناء عرض القائمة.
+ * نقرأ info فقط، ولا نقرأ الحلقات.
  *
  * الأفلام:
- * نقرأ بيانات الفيلم من عقدته المعتادة.
- *
- * بنية الفهرس:
- * catalog_index/{collection}/items/{categoryId}/{itemId}: true
+ * نقرأ بيانات الفيلم.
  */
 export async function readLazyMedia(
   collection: 'movies' | 'series',
@@ -390,11 +414,9 @@ export async function readLazyMedia(
   const items = await Promise.all(
     selectedIds.map(async (id) => {
       if (collection === 'series') {
-        // مهم: لا نقرأ series_full_details/{id} بالكامل.
-        // نقرأ info فقط، دون episodes أو seasons.
         const info = await databaseGet<
           Record<string, unknown> | null
-        >(`${path}/${id}/info`);
+        >(`${path}/${id}/info`).catch(() => null);
 
         if (!info) {
           return null;
@@ -408,7 +430,7 @@ export async function readLazyMedia(
 
       const item = await databaseGet<
         Record<string, unknown> | null
-      >(`${path}/${id}`);
+      >(`${path}/${id}`).catch(() => null);
 
       return item
         ? { id, ...item }
@@ -422,6 +444,149 @@ export async function readLazyMedia(
         item !== null,
     ),
     nextCursor: selectedIds.at(-1),
+    hasMore,
+  };
+}
+
+/**
+ * إنشاء Cursor مركب للفئات المتعددة.
+ *
+ * يحفظ:
+ * - رقم الفئة الحالية.
+ * - آخر عنصر تم تحميله داخل الفئة.
+ */
+function createMediaCursor(
+  categoryIndex: number,
+  itemCursor?: string,
+): string {
+  return [
+    PAGE_CURSOR_PREFIX,
+    String(categoryIndex),
+    encodeURIComponent(itemCursor ?? ''),
+  ].join(':');
+}
+
+function parseMediaCursor(
+  cursor?: string,
+): {
+  categoryIndex: number;
+  itemCursor?: string;
+} {
+  if (!cursor) {
+    return {
+      categoryIndex: 0,
+    };
+  }
+
+  const parts = cursor.split(':');
+
+  if (
+    parts.length !== 3 ||
+    parts[0] !== PAGE_CURSOR_PREFIX
+  ) {
+    return {
+      categoryIndex: 0,
+    };
+  }
+
+  const categoryIndex = Number(parts[1]);
+
+  if (
+    !Number.isInteger(categoryIndex) ||
+    categoryIndex < 0
+  ) {
+    return {
+      categoryIndex: 0,
+    };
+  }
+
+  let itemCursor: string | undefined;
+
+  try {
+    itemCursor = decodeURIComponent(parts[2]) || undefined;
+  } catch {
+    itemCursor = undefined;
+  }
+
+  return {
+    categoryIndex,
+    itemCursor,
+  };
+}
+
+/**
+ * تحميل صفحة من جميع الفئات.
+ *
+ * هذه هي الدالة التي يستخدمها AppContext:
+ * - لا تقتصر على فئة واحدة.
+ * - تنتقل تلقائياً إلى الفئة التالية.
+ * - تحفظ مؤشر كل صفحة.
+ * - لا تكرر آخر عنصر بين الصفحات.
+ * - لا تحمل حلقات المسلسلات.
+ */
+export async function readLazyMediaPage(
+  collection: 'movies' | 'series',
+  categories: LazyCategory[],
+  limit = 40,
+  cursor?: string,
+): Promise<LazyPage<Record<string, unknown>>> {
+  const pageSize = Math.max(1, limit);
+
+  const validCategories = categories.filter(
+    (category) =>
+      category &&
+      typeof category.id === 'string' &&
+      category.id.trim().length > 0,
+  );
+
+  const parsed = parseMediaCursor(cursor);
+
+  let categoryIndex = parsed.categoryIndex;
+  let itemCursor = parsed.itemCursor;
+
+  const items: Record<string, unknown>[] = [];
+
+  while (
+    categoryIndex < validCategories.length &&
+    items.length < pageSize
+  ) {
+    const category = validCategories[categoryIndex];
+
+    const remaining = pageSize - items.length;
+
+    const page = await readLazyMedia(
+      collection,
+      category.id,
+      remaining,
+      itemCursor,
+    );
+
+    items.push(...page.items);
+
+    if (page.hasMore && page.nextCursor) {
+      return {
+        items,
+        nextCursor: createMediaCursor(
+          categoryIndex,
+          page.nextCursor,
+        ),
+        hasMore: true,
+      };
+    }
+
+    // انتهت الفئة الحالية.
+    categoryIndex += 1;
+    itemCursor = undefined;
+  }
+
+  const hasMore =
+    categoryIndex < validCategories.length;
+
+  return {
+    items,
+    nextCursor: hasMore
+      ? createMediaCursor(categoryIndex)
+      : undefined,
     hasMore,
   };
 }
