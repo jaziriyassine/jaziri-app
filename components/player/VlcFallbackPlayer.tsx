@@ -21,9 +21,11 @@ export type VlcFallbackPlayerProps = {
   autoRestartEnabled: boolean;
 };
 
-const VLC_STALL_CHECK_MS = 500;
-const VLC_STALL_THRESHOLD_MS = 3000;
+const VLC_STALL_CHECK_MS = 1000;
+const VLC_STALL_THRESHOLD_MS = 8000;
+const VLC_INITIAL_BUFFER_TIMEOUT_MS = 20000;
 const VLC_MAX_IMMEDIATE_RETRIES = 4;
+const VLC_STABLE_PLAYBACK_MS = 60000;
 
 export function VlcFallbackPlayer({
   source,
@@ -49,8 +51,11 @@ export function VlcFallbackPlayer({
   const hasPlayedRef = useRef(false);
   const reconnectingRef = useRef(false);
   const stableSinceRef = useRef(Date.now());
+  const mountedRef = useRef(true);
 
   const reconnectImmediately = useCallback(() => {
+    if (!mountedRef.current) return;
+
     if (!isLive || !autoRestartEnabled) {
       setErrorMessage('انقطع بث القناة. اضغط إعادة المحاولة.');
       setErrored(true);
@@ -63,6 +68,8 @@ export function VlcFallbackPlayer({
     retriesRef.current += 1;
 
     if (retriesRef.current > VLC_MAX_IMMEDIATE_RETRIES) {
+      reconnectingRef.current = true;
+      setIsBuffering(false);
       onGiveUp();
       return;
     }
@@ -70,11 +77,12 @@ export function VlcFallbackPlayer({
     reconnectingRef.current = true;
     lastProgressAtRef.current = Date.now();
     lastCurrentTimeRef.current = null;
+    hasPlayedRef.current = false;
 
     setErrored(false);
     setIsBuffering(true);
 
-    // إعادة إنشاء VLCPlayer فوراً بالرابط نفسه.
+    // إعادة إنشاء VLCPlayer بالمصدر نفسه.
     setStreamKey((current) => current + 1);
   }, [isLive, autoRestartEnabled, onGiveUp]);
 
@@ -105,28 +113,52 @@ export function VlcFallbackPlayer({
     setStreamKey((current) => current + 1);
   }, []);
 
-  // السماح لمحاولة VLC الجديدة باستقبال الأحداث مباشرة.
+  // السماح لمشغل VLC الجديد باستقبال الأحداث.
   useEffect(() => {
     reconnectingRef.current = false;
+    lastProgressAtRef.current = Date.now();
   }, [streamKey]);
 
-  // مراقبة الانقطاع الصامت بعد بدء البث.
+  // مراقبة توقف البث، بما في ذلك التعليق قبل أول تشغيل.
   useEffect(() => {
+    if (!isLive || !autoRestartEnabled || errored) {
+      return;
+    }
+
     const interval = setInterval(() => {
-      if (!isLive || !autoRestartEnabled || errored || !hasPlayedRef.current) {
+      if (
+        !mountedRef.current ||
+        reconnectingRef.current ||
+        errored
+      ) {
         return;
       }
 
-      if (
-        Date.now() - lastProgressAtRef.current >=
-        VLC_STALL_THRESHOLD_MS
-      ) {
+      const elapsed =
+        Date.now() - lastProgressAtRef.current;
+
+      // معالجة حالة عدم بدء البث من الأساس.
+      if (!hasPlayedRef.current) {
+        if (elapsed >= VLC_INITIAL_BUFFER_TIMEOUT_MS) {
+          reconnectImmediately();
+        }
+        return;
+      }
+
+      // معالجة توقف البث بعد أن كان يعمل.
+      if (elapsed >= VLC_STALL_THRESHOLD_MS) {
         reconnectImmediately();
       }
     }, VLC_STALL_CHECK_MS);
 
     return () => clearInterval(interval);
-  }, [isLive, autoRestartEnabled, errored, reconnectImmediately]);
+  }, [
+    isLive,
+    autoRestartEnabled,
+    errored,
+    streamKey,
+    reconnectImmediately,
+  ]);
 
   // تنظيف حالة المحاولات عند تغيير القناة.
   useEffect(() => {
@@ -136,7 +168,35 @@ export function VlcFallbackPlayer({
     lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
+
+    setErrored(false);
+    setIsBuffering(true);
   }, [source]);
+
+  // إعادة تعيين حالة الاستقرار بعد مدة تشغيل مستقرة.
+  useEffect(() => {
+    if (!hasPlayedRef.current) return;
+
+    const interval = setInterval(() => {
+      if (
+        hasPlayedRef.current &&
+        Date.now() - stableSinceRef.current >= VLC_STABLE_PLAYBACK_MS
+      ) {
+        retriesRef.current = 0;
+        stableSinceRef.current = Date.now();
+      }
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [streamKey]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   return (
     <View
@@ -160,31 +220,43 @@ export function VlcFallbackPlayer({
           autoAspectRatio
           onLoad={() => {
             lastProgressAtRef.current = Date.now();
+            setIsBuffering(true);
           }}
           onProgress={(event: { currentTime?: number }) => {
             const currentTime = event?.currentTime;
 
             if (
-              typeof currentTime === 'number' &&
-              Number.isFinite(currentTime) &&
-              (
-                lastCurrentTimeRef.current === null ||
-                Math.abs(currentTime - lastCurrentTimeRef.current) > 0.25
-              )
+              typeof currentTime !== 'number' ||
+              !Number.isFinite(currentTime)
+            ) {
+              return;
+            }
+
+            if (
+              lastCurrentTimeRef.current === null ||
+              Math.abs(
+                currentTime - lastCurrentTimeRef.current
+              ) > 0.25
             ) {
               lastCurrentTimeRef.current = currentTime;
               lastProgressAtRef.current = Date.now();
+
               hasPlayedRef.current = true;
               reconnectingRef.current = false;
+
               setIsBuffering(false);
 
-              if (Date.now() - stableSinceRef.current >= 60000) {
+              if (
+                Date.now() - stableSinceRef.current >=
+                VLC_STABLE_PLAYBACK_MS
+              ) {
                 retriesRef.current = 0;
                 stableSinceRef.current = Date.now();
               }
             }
           }}
           onBuffering={() => {
+            lastProgressAtRef.current = Date.now();
             setIsBuffering(true);
           }}
           onPlaying={() => {
@@ -210,6 +282,7 @@ export function VlcFallbackPlayer({
 
           <Pressable
             onPress={retryManually}
+            focusable
             style={[
               styles.retryButton,
               { backgroundColor: colors.primary },
@@ -244,6 +317,7 @@ export function VlcFallbackPlayer({
       <View style={styles.topBar}>
         <Pressable
           onPress={onExit}
+          focusable
           style={[
             styles.iconButton,
             { backgroundColor: 'rgba(0,0,0,0.5)' },
