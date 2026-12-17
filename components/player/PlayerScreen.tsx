@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
-import { useVideoPlayer, VideoView, type VideoSource } from 'expo-video';
+import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { usePreventScreenCapture } from 'expo-screen-capture';
 import { useApp } from '@/context/AppContext';
 import { useLibrary } from '@/context/LibraryContext';
@@ -18,7 +18,6 @@ import { usePlayerProgress } from './PlayerProgress';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 
 const ENGINE_SWITCH_ERROR_THRESHOLD = 4;
-
 const STALL_CHECK_INTERVAL_MS = 500;
 const STALL_THRESHOLD_MS = 3000;
 
@@ -41,6 +40,7 @@ const STREAM_REQUEST_HEADERS: Record<string, string> = {
 
 function toVideoSource(url: string): VideoSource | null {
   if (!url) return null;
+
   return {
     uri: url,
     headers: STREAM_REQUEST_HEADERS,
@@ -120,19 +120,22 @@ export default function PlayerScreen() {
         };
       }
 
-      instance.play();
+      // لا تبدأ ExoPlayer تلقائياً.
+      // VLC هو المشغل الافتراضي، وExo يعمل عند اختياره أو عند فشل VLC.
     }
   );
 
-  const [engine, setEngine] = useState<'expo' | 'vlc'>('expo');
+  // VLC هو الخيار الأول من أول render.
+  const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
 
-  const previousEngineRef = useRef<'expo' | 'vlc'>('expo');
+  const previousEngineRef = useRef<'expo' | 'vlc'>('vlc');
 
   useEffect(() => {
     let cancelled = false;
 
-    setEngine('expo');
-    previousEngineRef.current = 'expo';
+    // ابدأ دائماً بـ VLC عند تغيير المصدر.
+    setEngine('vlc');
+    previousEngineRef.current = 'vlc';
 
     void getPlayerSettings().then((settings) => {
       if (cancelled) return;
@@ -141,10 +144,12 @@ export default function PlayerScreen() {
         ? settings.preferredEngineChannels
         : settings.preferredEngineMovies;
 
-      if (preferred === 'vlc') {
-        setEngine('vlc');
-        previousEngineRef.current = 'vlc';
+      // احترام اختيار المستخدم إذا فضّل ExoPlayer.
+      if (preferred === 'expo') {
+        setEngine('expo');
       }
+    }).catch(() => {
+      // إذا تعذرت قراءة الإعدادات، يبقى VLC هو الافتراضي.
     });
 
     return () => {
@@ -171,7 +176,7 @@ export default function PlayerScreen() {
   const lastProgressAtRef = useRef(Date.now());
 
   const videoViewRef =
-    useRef<React.ComponentRef<typeof VideoView>>(null);
+    useRef<React.ComponentRef<typeof import('expo-video').VideoView>>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -180,6 +185,21 @@ export default function PlayerScreen() {
     autoReplay,
     toggleAutoReplay,
   } = usePlayerSettings(player, isLive);
+
+  // لا تشغّل ExoPlayer إلا عندما يكون هو المشغل النشط والمصدر جاهزاً.
+  useEffect(() => {
+    if (engine !== 'expo') return;
+    if (status !== 'readyToPlay') return;
+    if (exitingRef.current) return;
+
+    try {
+      if (!player.playing) {
+        player.play();
+      }
+    } catch {
+      // تجاهل محاولة التشغيل أثناء تغيير المصدر.
+    }
+  }, [engine, player, status, source]);
 
   const toggleFullscreen = useCallback(() => {
     if (isFullscreen) {
@@ -190,15 +210,17 @@ export default function PlayerScreen() {
   }, [isFullscreen]);
 
   const togglePlayPause = useCallback(() => {
+    if (engine !== 'expo') return;
+
     if (player.playing) {
       player.pause();
     } else {
       player.play();
     }
-  }, [player]);
+  }, [engine, player]);
 
   const stopPlayback = useCallback(() => {
-    if (isLive) return;
+    if (isLive || engine !== 'expo') return;
 
     try {
       player.pause();
@@ -206,11 +228,11 @@ export default function PlayerScreen() {
     } catch {
       // قد يكون اللاعب في طور الإغلاق.
     }
-  }, [isLive, player]);
+  }, [engine, isLive, player]);
 
   const seekBy = useCallback(
     (deltaSeconds: number) => {
-      if (isLive) return;
+      if (isLive || engine !== 'expo') return;
 
       const duration = player.duration;
       const current = Number.isFinite(player.currentTime)
@@ -231,7 +253,7 @@ export default function PlayerScreen() {
 
       player.currentTime = target;
     },
-    [isLive, player]
+    [engine, isLive, player]
   );
 
   // إعادة تحميل المصدر مع محاولات فورية لقنوات البث المباشر.
@@ -240,6 +262,7 @@ export default function PlayerScreen() {
       mode: Exclude<RefreshMode, null> = 'manual'
     ) => {
       if (
+        engine !== 'expo' ||
         exitingRef.current ||
         !mountedRef.current ||
         !source ||
@@ -350,6 +373,7 @@ export default function PlayerScreen() {
     },
     [
       autoRestartChannel,
+      engine,
       isLive,
       player,
       source,
@@ -362,11 +386,36 @@ export default function PlayerScreen() {
       previousEngineRef.current === 'vlc' &&
       engine === 'expo'
     ) {
-      void reloadSource('auto-retry');
+      let cancelled = false;
+
+      const startExpoFallback = async () => {
+        if (!source || exitingRef.current) return;
+
+        try {
+          await player.replaceAsync(toVideoSource(source));
+
+          if (cancelled || exitingRef.current) return;
+
+          player.play();
+        } catch {
+          if (cancelled || exitingRef.current) return;
+
+          // محاولة الاستعادة بالطريقة المعتادة.
+          void reloadSource('auto-retry');
+        }
+      };
+
+      void startExpoFallback();
+
+      previousEngineRef.current = engine;
+
+      return () => {
+        cancelled = true;
+      };
     }
 
     previousEngineRef.current = engine;
-  }, [engine, reloadSource]);
+  }, [engine, player, reloadSource, source]);
 
   const switchChannel = useCallback(
     async (channel: Channel) => {
@@ -384,11 +433,15 @@ export default function PlayerScreen() {
       setActiveChannel(channel);
 
       try {
-        await player.replaceAsync(
-          toVideoSource(channel.streamUrl)
-        );
+        // عند استخدام VLC، يتغير المصدر عبر prop الخاص بالمشغل.
+        // لا نشغّل ExoPlayer في الخلفية.
+        if (engine === 'expo') {
+          await player.replaceAsync(
+            toVideoSource(channel.streamUrl)
+          );
 
-        player.play();
+          player.play();
+        }
 
         recordChannelWatch(channel.id, channel.name);
       } catch (switchError) {
@@ -403,6 +456,7 @@ export default function PlayerScreen() {
     },
     [
       activeChannel?.id,
+      engine,
       player,
       recordChannelWatch,
     ]
@@ -496,6 +550,7 @@ export default function PlayerScreen() {
 
     const requestReconnect = () => {
       if (
+        engine !== 'expo' ||
         !isLive ||
         !autoRestartChannel ||
         !mountedRef.current ||
@@ -522,7 +577,8 @@ export default function PlayerScreen() {
 
         if (
           !mountedRef.current ||
-          exitingRef.current
+          exitingRef.current ||
+          engine !== 'expo'
         ) {
           return;
         }
@@ -591,7 +647,7 @@ export default function PlayerScreen() {
     const endSubscription = player.addListener(
       'playToEnd',
       () => {
-        if (!isLive) return;
+        if (engine !== 'expo' || !isLive) return;
 
         if (!autoRestartChannel) {
           setSilentRecovery(false);
@@ -626,6 +682,7 @@ export default function PlayerScreen() {
     };
   }, [
     autoRestartChannel,
+    engine,
     isLive,
     player,
     reloadSource,
@@ -646,6 +703,7 @@ export default function PlayerScreen() {
   // كشف الانقطاع الصامت الذي لا يرسل حدث خطأ أو انتهاء.
   const checkStall = useCallback(() => {
     if (
+      engine !== 'expo' ||
       refreshingRef.current ||
       player.status === 'error'
     ) {
@@ -683,13 +741,14 @@ export default function PlayerScreen() {
     }
   }, [
     autoRestartChannel,
+    engine,
     isLive,
     player,
     reloadSource,
   ]);
 
   useEffect(() => {
-    if (!source) return;
+    if (!source || engine !== 'expo') return;
 
     const interval = setInterval(
       checkStall,
@@ -697,11 +756,11 @@ export default function PlayerScreen() {
     );
 
     return () => clearInterval(interval);
-  }, [checkStall, source]);
+  }, [checkStall, engine, source]);
 
   // إعادة فحص الاتصال فور رجوع التطبيق إلى المقدمة.
   useEffect(() => {
-    if (!source) return;
+    if (!source || engine !== 'expo') return;
 
     const subscription = AppState.addEventListener(
       'change',
@@ -713,7 +772,7 @@ export default function PlayerScreen() {
     );
 
     return () => subscription.remove();
-  }, [checkStall, source]);
+  }, [checkStall, engine, source]);
 
   useEffect(() => {
     autoRetryRef.current = false;
