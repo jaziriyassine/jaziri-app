@@ -29,18 +29,9 @@ import { useRowFocus } from '@/utils/tv/FocusManager';
 import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
 
 const ARABIC_MONTHS = [
-  'يناير',
-  'فبراير',
-  'مارس',
-  'أبريل',
-  'مايو',
-  'يونيو',
-  'يوليو',
-  'أغسطس',
-  'سبتمبر',
-  'أكتوبر',
-  'نوفمبر',
-  'ديسمبر',
+  'يناير', 'فبراير', 'مارس', 'أبريل',
+  'مايو', 'يونيو', 'يوليو', 'أغسطس',
+  'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
 ];
 
 function formatExpiryInfo(expiryDate: string) {
@@ -70,6 +61,7 @@ export default function HomeScreen() {
 
   const {
     session,
+    booting,
     channels,
     movies,
     series,
@@ -97,11 +89,12 @@ export default function HomeScreen() {
     ? formatExpiryInfo(session.expiryDate)
     : null;
 
+  // لا نحول المستخدم إلى صفحة الدخول قبل استعادة الجلسة.
   useEffect(() => {
-    if (!session) {
+    if (!booting && !session) {
       router.replace('/');
     }
-  }, [session]);
+  }, [booting, session]);
 
   const favoriteChannels = channels.filter((item) =>
     favorites.some(
@@ -198,11 +191,13 @@ export default function HomeScreen() {
     }
   };
 
+  // انتظر استعادة الجلسة أو انتهاء التحميل الأول.
   if (
-    loading &&
-    channels.length === 0 &&
-    movies.length === 0 &&
-    series.length === 0
+    booting ||
+    (loading &&
+      channels.length === 0 &&
+      movies.length === 0 &&
+      series.length === 0)
   ) {
     return (
       <View
@@ -855,9 +850,7 @@ export default function HomeScreen() {
   );
 }
 
-/* ---------------------------------------
-   Reusable UI components
---------------------------------------- */
+/* Reusable UI components */
 
 function HeaderButton({
   icon,
@@ -1042,9 +1035,7 @@ function EmptySection({
   );
 }
 
-/* ---------------------------------------
-   Styles
---------------------------------------- */
+/* Styles */
 
 const styles = StyleSheet.create({
   root: {
