@@ -27,7 +27,6 @@ export type SeriesIndexerStatus = {
 
 type SeriesInfo = {
   name?: string;
-  title?: string;
   category_id?: string | number;
   category_ids?: Array<string | number> | Record<string, unknown>;
   genre?: string;
@@ -37,11 +36,23 @@ function encodePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/');
 }
 
-async function databaseGet<T>(path: string): Promise<T> {
+async function databaseGet<T>(
+  path: string,
+  params: Record<string, string> = {},
+): Promise<T> {
   const token = await getAuthToken();
 
+  if (!token) {
+    throw new Error('لم يتم تسجيل الدخول إلى Firebase.');
+  }
+
+  const query = new URLSearchParams({
+    ...params,
+    auth: token,
+  });
+
   const response = await fetch(
-    `${firebaseConfig.databaseUrl}/${encodePath(path)}.json?auth=${encodeURIComponent(token)}`,
+    `${firebaseConfig.databaseUrl}/${encodePath(path)}.json?${query.toString()}`,
   );
 
   if (!response.ok) {
@@ -58,7 +69,10 @@ function normalizeCategoryIds(info: SeriesInfo): string[] {
 
   if (Array.isArray(info.category_ids)) {
     ids = info.category_ids
-      .filter((value) => value !== null && value !== undefined)
+      .filter(
+        (value) =>
+          value !== null && value !== undefined,
+      )
       .map(String);
   } else if (
     info.category_ids &&
@@ -67,7 +81,10 @@ function normalizeCategoryIds(info: SeriesInfo): string[] {
     ids = Object.keys(info.category_ids);
   }
 
-  if (ids.length === 0 && info.category_id !== undefined) {
+  if (
+    ids.length === 0 &&
+    info.category_id !== undefined
+  ) {
     ids = [String(info.category_id)];
   }
 
@@ -75,51 +92,54 @@ function normalizeCategoryIds(info: SeriesInfo): string[] {
     ids = ['uncategorized'];
   }
 
-  return [...new Set(ids.filter(Boolean))];
+  return [
+    ...new Set(
+      ids
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
+  ];
 }
 
 async function readSeriesInfo(
   id: string,
 ): Promise<SeriesIndexBatchItem> {
+  // قراءة info فقط، دون episodes أو الصور.
   const info = await databaseGet<SeriesInfo | null>(
     `${ROOT_PATH}/${id}/info`,
   );
 
   if (!info || typeof info !== 'object') {
-    throw new Error(`لا توجد معلومات للمسلسل ${id}.`);
+    throw new Error(
+      `لا توجد معلومات للمسلسل ${id}.`,
+    );
   }
 
   return {
     id,
     categoryIds: normalizeCategoryIds(info),
     genre:
-      typeof info.genre === 'string' && info.genre.trim()
+      typeof info.genre === 'string' &&
+      info.genre.trim()
         ? info.genre.trim()
-        : typeof info.name === 'string' && info.name.trim()
-          ? info.name.trim()
-          : 'غير مصنف',
+        : 'غير مصنف',
   };
 }
 
 async function readSeriesIds(): Promise<string[]> {
+  // shallow=true معامل مستقل، وليس جزءًا من المسار.
   const keys = await databaseGet<
     Record<string, unknown> | null
-  >(ROOT_PATH + '?shallow=true');
+  >(ROOT_PATH, {
+    shallow: 'true',
+  });
 
   if (!keys || typeof keys !== 'object') {
     return [];
   }
 
-  return Object.keys(keys).sort((a, b) => {
-    const left = Number(a);
-    const right = Number(b);
-
-    if (Number.isFinite(left) && Number.isFinite(right)) {
-      return left - right;
-    }
-
-    return a.localeCompare(b);
-  });
+  // لا نعيد ترتيب المفاتيح هنا؛ نحتفظ بترتيب Firebase.
+  return Object.keys(keys);
 }
 
 function createRunId(): string {
@@ -127,7 +147,9 @@ function createRunId(): string {
 }
 
 export async function runSeriesIndexer(
-  onProgress?: (status: SeriesIndexerStatus) => void,
+  onProgress?: (
+    status: SeriesIndexerStatus,
+  ) => void,
 ): Promise<SeriesIndexerStatus> {
   if (!isFirebaseConfigured()) {
     throw new Error('Firebase غير مهيأ.');
@@ -138,7 +160,9 @@ export async function runSeriesIndexer(
   const ids = await readSeriesIds();
 
   if (ids.length === 0) {
-    throw new Error('لم يتم العثور على أي مسلسل.');
+    throw new Error(
+      'لم يتم العثور على أي مسلسل.',
+    );
   }
 
   let progress: SeriesIndexProgress | null =
@@ -154,8 +178,13 @@ export async function runSeriesIndexer(
     await saveProgress(progress);
   }
 
-  const processed = new Set(progress.processedIds);
-  const remaining = ids.filter((id) => !processed.has(id));
+  const processed = new Set(
+    progress.processedIds,
+  );
+
+  const remaining = ids.filter(
+    (id) => !processed.has(id),
+  );
 
   let failed = 0;
 
@@ -204,13 +233,13 @@ export async function runSeriesIndexer(
       });
     }
 
+    // لا نسجل أي معرف كمكتمل قبل نجاح حفظ الدفعة.
     if (validItems.length > 0) {
       await saveSeriesBatch(validItems);
-    }
 
-    // لا نسجل إلا المعرفات التي نجحت كتابتها.
-    for (const id of successfulIds) {
-      processed.add(id);
+      successfulIds.forEach((id) => {
+        processed.add(id);
+      });
     }
 
     progress = {
@@ -229,9 +258,11 @@ export async function runSeriesIndexer(
     });
   }
 
-  // لا ننشر الفهرس إذا فشلت قراءة بعض المسلسلات.
-  // يمكن تشغيل العملية مجددًا، وستعيد محاولة الفاشل فقط.
-  if (failed > 0 || processed.size < ids.length) {
+  // لا ننشر الفهرس إذا بقيت أي قراءة فاشلة.
+  if (
+    failed > 0 ||
+    processed.size < ids.length
+  ) {
     return {
       total: ids.length,
       processed: processed.size,
@@ -241,7 +272,9 @@ export async function runSeriesIndexer(
     };
   }
 
-  const published = await publishSeriesIndex();
+  const published = await publishSeriesIndex(
+    ids.length,
+  );
 
   await clearProgress();
 
