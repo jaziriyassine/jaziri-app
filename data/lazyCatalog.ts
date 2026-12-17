@@ -66,6 +66,7 @@ async function databaseGet<T>(
 
   if (!response.ok) {
     const message = await response.text();
+
     throw new Error(
       `Firebase ${response.status}: ${message}`,
     );
@@ -84,6 +85,9 @@ function isObject(
   );
 }
 
+/**
+ * ترتيب الفئات رقمياً إن كانت مفاتيحها أرقاماً.
+ */
 function numericSort(keys: string[]): string[] {
   return [...keys].sort((a, b) => {
     const left = Number(a);
@@ -100,6 +104,16 @@ function numericSort(keys: string[]): string[] {
   });
 }
 
+/**
+ * Firebase orderBy("$key") يستخدم ترتيب المفاتيح.
+ * يجب أن نحافظ على الترتيب نفسه أثناء تقسيم الصفحات.
+ */
+function firebaseKeySort(keys: string[]): string[] {
+  return [...keys].sort((a, b) =>
+    a.localeCompare(b),
+  );
+}
+
 function countKeys(value: unknown): number {
   if (Array.isArray(value)) {
     return value.filter(Boolean).length;
@@ -113,9 +127,9 @@ function countKeys(value: unknown): number {
 }
 
 /**
- * القنوات:
- * نقرأ مفاتيح الفئات ثم مفاتيح القنوات داخل كل فئة فقط.
- * لا يتم تنزيل أسماء القنوات أو روابط البث.
+ * إحصائيات القنوات:
+ * قراءة أسماء الفئات وعدد القنوات فقط.
+ * لا يتم تنزيل روابط البث.
  */
 async function readChannelStats(): Promise<LazyCollectionStats> {
   const categoryKeys = await databaseGet<
@@ -130,7 +144,6 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
   );
 
   const categories: LazyCategory[] = [];
-
   const BATCH_SIZE = 8;
 
   for (
@@ -180,22 +193,10 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
 }
 
 /**
- * الأفلام والمسلسلات:
+ * إحصائيات الأفلام والمسلسلات.
  *
- * يعتمد على فهرس خفيف في Firebase:
- *
- * catalog_index/
- *   movies/
- *     total: 1200
- *     categories/
- *       Action: { name: "أكشن", count: 120 }
- *
- *   series/
- *     total: 300
- *     categories/
- *       Drama: { name: "دراما", count: 80 }
- *
- * لا نقرأ عناصر المكتبة هنا.
+ * يعتمد على catalog_index.
+ * لا يتم تحميل عناصر المكتبة هنا.
  */
 async function readMediaStats(
   collection: 'movies' | 'series',
@@ -206,8 +207,10 @@ async function readMediaStats(
         string,
         { name?: string; count?: number } | number | null
       > | null
-    >(INDEX_PATHS[collection], { shallow: 'false' })
-      .catch(() => null),
+    >(
+      INDEX_PATHS[collection],
+      { shallow: 'false' },
+    ).catch(() => null),
 
     databaseGet<Record<string, unknown> | null>(
       COLLECTION_PATHS[collection],
@@ -240,7 +243,9 @@ async function readMediaStats(
             : 0,
       };
     })
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
 
   const total = categories.length
     ? categories.reduce(
@@ -249,8 +254,6 @@ async function readMediaStats(
       )
     : countKeys(rootKeys);
 
-  // إذا لم يوجد الفهرس، نظهر العدد الكلي فقط.
-  // لا نخترع أسماء فئات أو أعداداً غير دقيقة.
   return {
     total,
     categories:
@@ -267,7 +270,7 @@ async function readMediaStats(
 }
 
 /**
- * إحصائيات المكتبة الثلاث دون تنزيل عناصرها.
+ * إحصائيات المكتبة دون تحميل تفاصيل العناصر.
  */
 export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
   const [channels, movies, series] = await Promise.all([
@@ -284,7 +287,7 @@ export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
 }
 
 /**
- * تحميل فئة القنوات المختارة فقط.
+ * تحميل صفحة من القنوات داخل فئة واحدة.
  */
 export async function readLazyChannels(
   categoryId: string,
@@ -307,10 +310,18 @@ export async function readLazyChannels(
     params,
   );
 
-  const entries = Object.entries(payload ?? {})
-    .filter(([, value]) => isObject(value))
-    .sort((a, b) => numericSort([a[0], b[0]]).indexOf(a[0]) -
-      numericSort([a[0], b[0]]).indexOf(b[0]));
+  const entries = firebaseKeySort(
+    Object.keys(payload ?? {}),
+  )
+    .map((id) => [id, payload?.[id]] as const)
+    .filter(
+      (
+        entry,
+      ): entry is readonly [
+        string,
+        Record<string, unknown>,
+      ] => isObject(entry[1]),
+    );
 
   const fresh = cursor
     ? entries.filter(([id]) => id !== cursor)
@@ -330,11 +341,17 @@ export async function readLazyChannels(
 }
 
 /**
- * تحميل فئة أفلام أو مسلسلات اعتماداً على فهرس IDs.
+ * تحميل صفحة من الأفلام أو المسلسلات.
  *
- * بنية الفهرس المطلوبة:
- * catalog_index/movies/items/{categoryId}/{itemId}: true
- * catalog_index/series/items/{categoryId}/{itemId}: true
+ * المسلسلات:
+ * نقرأ info فقط حتى لا ننزّل المواسم والحلقات
+ * أثناء عرض القائمة.
+ *
+ * الأفلام:
+ * نقرأ بيانات الفيلم من عقدته المعتادة.
+ *
+ * بنية الفهرس:
+ * catalog_index/{collection}/items/{categoryId}/{itemId}: true
  */
 export async function readLazyMedia(
   collection: 'movies' | 'series',
@@ -355,7 +372,7 @@ export async function readLazyMedia(
     },
   );
 
-  let ids = numericSort(
+  let ids = firebaseKeySort(
     Object.keys(idsPayload ?? {}).filter(
       (id) => idsPayload?.[id] === true,
     ),
@@ -372,6 +389,23 @@ export async function readLazyMedia(
 
   const items = await Promise.all(
     selectedIds.map(async (id) => {
+      if (collection === 'series') {
+        // مهم: لا نقرأ series_full_details/{id} بالكامل.
+        // نقرأ info فقط، دون episodes أو seasons.
+        const info = await databaseGet<
+          Record<string, unknown> | null
+        >(`${path}/${id}/info`);
+
+        if (!info) {
+          return null;
+        }
+
+        return {
+          id,
+          info,
+        };
+      }
+
       const item = await databaseGet<
         Record<string, unknown> | null
       >(`${path}/${id}`);
