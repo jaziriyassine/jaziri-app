@@ -16,20 +16,32 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. تحميل المشروع
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. تثبيت Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
 
+      # 3. تثبيت pnpm
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 9
 
+      # 4. إعداد Cache الخاص بـ pnpm
+      - name: Enable pnpm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-
+
+      # 5. إعداد Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -37,47 +49,64 @@ jobs:
           java-version: 17
           cache: gradle
 
-      - name: Install workspace dependencies
+      # 6. التحقق من الأدوات
+      - name: Check versions
+        run: |
+          node --version
+          pnpm --version
+          java -version
+
+      # 7. تثبيت مكتبات المشروع
+      - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
+      # 8. إنشاء ملف Environment
       - name: Create environment file
         shell: bash
         env:
-          FIREBASE_DATABASE_URL: ${{ secrets.EXPO_PUBLIC_FIREBASE_DATABASE_URL }}
-          FIREBASE_API_KEY: ${{ secrets.EXPO_PUBLIC_FIREBASE_API_KEY }}
-          FIREBASE_PROJECT_ID: ${{ secrets.EXPO_PUBLIC_FIREBASE_PROJECT_ID }}
-          SPORTMONKS_API_TOKEN: ${{ secrets.EXPO_PUBLIC_SPORTMONKS_API_TOKEN }}
+          FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          SPORTMONKS_API_TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
         run: |
           {
             echo "EXPO_PUBLIC_FIREBASE_DATABASE_URL=$FIREBASE_DATABASE_URL"
             echo "EXPO_PUBLIC_FIREBASE_API_KEY=$FIREBASE_API_KEY"
             echo "EXPO_PUBLIC_FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID"
-            echo "EXPO_PUBLIC_SPORTMONKS_API_TOKEN=$SPORTMONKS_API_TOKEN"
+            if [ -n "$SPORTMONKS_API_TOKEN" ]; then
+              echo "EXPO_PUBLIC_SPORTMONKS_API_TOKEN=$SPORTMONKS_API_TOKEN"
+            fi
           } > .env
 
+      # 9. التحقق من إعدادات Expo
       - name: Validate Expo configuration
         run: pnpm exec expo config --type public
 
-      - name: Generate native Android project
+      # 10. إنشاء مشروع Android
+      - name: Generate Android project
         run: pnpm exec expo prebuild --platform android --no-install
 
+      # 11. التحقق من minSdkVersion
       - name: Verify Android min SDK
         run: |
           grep -R "minSdkVersion" android/build.gradle android/app/build.gradle || true
 
-      - name: Make gradlew executable
+      # 12. إعطاء صلاحية تشغيل Gradle
+      - name: Make Gradle executable
         run: chmod +x android/gradlew
 
-      - name: Build release APK
+      # 13. بناء APK
+      - name: Build Release APK
         run: |
           ./android/gradlew -p android assembleRelease \
             --no-daemon \
             -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
 
+      # 14. رفع APK
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: jaziri-iptv-apk
+          name: JAZIRI-IPTV-APK
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
