@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Poster } from '@/components/Poster';
 import { useColors } from '@/hooks/useColors';
 import { useLibrary } from '@/context/LibraryContext';
@@ -18,13 +19,27 @@ type Props = {
   focusProps?: Record<string, number>;
 };
 
-export function MediaCard({ item, onPress, compact = false, posterSize = 'medium', kind, showFavorite = true, focusRef, focusProps }: Props) {
+export function MediaCard({
+  item,
+  onPress,
+  compact = false,
+  posterSize = 'medium',
+  kind,
+  showFavorite = true,
+  focusRef,
+  focusProps,
+}: Props) {
   const colors = useColors();
   const { isFavorite, toggleFavorite } = useLibrary();
-  // نحاول استنتاج النوع من شكل العنصر إذا لم يُمرَّر صراحة (Series تحتوي seasons).
   const resolvedKind: 'movie' | 'series' = kind ?? ('seasons' in item ? 'series' : 'movie');
   const favorite = isFavorite(resolvedKind, item.id);
   const { focused, onFocus, onBlur } = useFocusHighlight();
+  const posterWidth = compact ? 94 : posterSize === 'large' ? 168 : 126;
+  const posterHeight = compact ? 132 : posterSize === 'large' ? 236 : 178;
+  const detail = resolvedKind === 'series' && 'seasons' in item
+    ? item.genre + '  •  ' + item.seasons.length + ' مواسم'
+    : item.genre + ('duration' in item && item.duration ? '  •  ' + item.duration + ' دقيقة' : '');
+
   return (
     <Pressable
       ref={focusRef}
@@ -34,16 +49,26 @@ export function MediaCard({ item, onPress, compact = false, posterSize = 'medium
       onBlur={onBlur}
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={(resolvedKind === 'series' ? 'فتح مسلسل ' : 'فتح فيلم ') + item.title}
       style={({ pressed }) => [
         styles.card,
-        compact && styles.compact,
-        posterSize === 'large' && styles.large,
+        { width: posterWidth },
         focused && [styles.focused, { borderColor: colors.primary, shadowColor: colors.primary }],
         pressed && styles.pressed,
       ]}
     >
-      <View>
+      <View style={[styles.posterWrap, { width: posterWidth, height: posterHeight, backgroundColor: colors.muted }]}>
         <Poster uri={item.posterUrl} size={compact ? 'small' : posterSize} />
+        <LinearGradient
+          pointerEvents="none"
+          colors={['rgba(5,8,18,0.30)', 'transparent', 'rgba(5,8,18,0.55)']}
+          locations={[0, 0.48, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.typeBadge}>
+          <Text style={styles.typeText}>{resolvedKind === 'series' ? 'مسلسل' : 'فيلم'}</Text>
+        </View>
+
         {showFavorite ? (
           <Pressable
             focusable
@@ -51,17 +76,24 @@ export function MediaCard({ item, onPress, compact = false, posterSize = 'medium
             accessibilityLabel={favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
             accessibilityRole="button"
             onPress={() => void toggleFavorite({ id: item.id, kind: resolvedKind, title: item.title, posterUrl: item.posterUrl })}
-            style={[styles.favoriteButton, { backgroundColor: 'rgba(8,11,22,0.65)' }]}
+            style={styles.favoriteButton}
           >
             <Feather name="star" size={14} color={favorite ? colors.accent : '#FFFFFF'} />
           </Pressable>
         ) : null}
+
+        {focused ? (
+          <View style={styles.focusPlay}>
+            <Feather name="play-circle" size={38} color="#FFFFFF" />
+          </View>
+        ) : null}
       </View>
+
       <View style={styles.meta}>
         <Text numberOfLines={1} style={[styles.title, { color: colors.foreground }]}>{item.title}</Text>
-        <Text numberOfLines={1} style={[styles.genre, { color: colors.mutedForeground }]}>{item.genre}</Text>
+        <Text numberOfLines={1} style={[styles.genre, { color: colors.mutedForeground }]}>{detail}</Text>
         <View style={styles.playHint}>
-          <Feather name="play-circle" size={13} color={colors.primary} />
+          <Feather name="play" size={11} color={colors.primary} />
           <Text style={[styles.hint, { color: colors.primary }]}>شاهد الآن</Text>
         </View>
       </View>
@@ -70,15 +102,17 @@ export function MediaCard({ item, onPress, compact = false, posterSize = 'medium
 }
 
 const styles = StyleSheet.create({
-  card: { width: 126, gap: 9, borderWidth: 2, borderColor: 'transparent', borderRadius: 17, paddingBottom: 3 },
-  compact: { width: 94 },
-  large: { width: 168 },
-  focused: { transform: [{ scale: 1.06 }], shadowOpacity: 0.55, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
-  favoriteButton: { position: 'absolute', top: 6, left: 6, width: 26, height: 26, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  meta: { paddingHorizontal: 2, gap: 3 },
-  title: { fontFamily: 'Inter_600SemiBold', fontSize: 13, textAlign: 'right' },
-  genre: { fontFamily: 'Inter_400Regular', fontSize: 11, textAlign: 'right' },
+  card: { gap: 9, borderWidth: 2, borderColor: 'transparent', borderRadius: 19, paddingBottom: 5 },
+  focused: { transform: [{ scale: 1.055 }], shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 10 },
+  posterWrap: { borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  typeBadge: { position: 'absolute', top: 8, right: 8, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: 'rgba(8,11,22,0.78)' },
+  typeText: { color: '#FFFFFF', fontFamily: 'Inter_600SemiBold', fontSize: 9 },
+  favoriteButton: { position: 'absolute', top: 7, left: 7, width: 28, height: 28, borderRadius: 10, backgroundColor: 'rgba(8,11,22,0.76)', alignItems: 'center', justifyContent: 'center' },
+  focusPlay: { position: 'absolute', width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(8,11,22,0.55)' },
+  meta: { paddingHorizontal: 3, gap: 4 },
+  title: { fontFamily: 'Inter_700Bold', fontSize: 13, textAlign: 'right' },
+  genre: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
   playHint: { flexDirection: 'row-reverse', alignItems: 'center', gap: 4, marginTop: 2 },
-  hint: { fontFamily: 'Inter_500Medium', fontSize: 10 },
-  pressed: { opacity: 0.72, transform: [{ scale: 0.98 }] },
+  hint: { fontFamily: 'Inter_600SemiBold', fontSize: 10 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.985 }] },
 });
