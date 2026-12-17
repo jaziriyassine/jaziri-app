@@ -17,15 +17,13 @@ export type VlcFallbackPlayerProps = {
   onExit: () => void;
   onGiveUp: () => void;
   headers?: Record<string, string>;
-
   isLive: boolean;
   autoRestartEnabled: boolean;
 };
 
-const VLC_STALL_THRESHOLD_MS = 11000;
-const VLC_ERROR_RETRY_LIMIT = 3;
-const END_RETRY_BASE_MS = 1000;
-const END_RETRY_MAX_MS = 15000;
+const VLC_STALL_CHECK_MS = 500;
+const VLC_STALL_THRESHOLD_MS = 3000;
+const VLC_MAX_IMMEDIATE_RETRIES = 4;
 
 export function VlcFallbackPlayer({
   source,
@@ -38,131 +36,107 @@ export function VlcFallbackPlayer({
 }: VlcFallbackPlayerProps) {
   const colors = useColors();
 
-  const playerRef = useRef<React.ComponentRef<typeof VLCPlayer>>(null);
-
   const [isBuffering, setIsBuffering] = useState(true);
   const [errored, setErrored] = useState(false);
   const [errorMessage, setErrorMessage] = useState(
-    'تعذر تشغيل هذا الرابط بالمشغل البديل.'
+    'تعذر تشغيل هذا الرابط.'
   );
   const [streamKey, setStreamKey] = useState(0);
 
-  const errorCountRef = useRef(0);
-  const endRetryCountRef = useRef(0);
-
-  const lastTimeRef = useRef(0);
+  const retriesRef = useRef(0);
   const lastProgressAtRef = useRef(Date.now());
-  const sessionStartedAtRef = useRef(Date.now());
+  const lastCurrentTimeRef = useRef<number | null>(null);
+  const hasPlayedRef = useRef(false);
+  const reconnectingRef = useRef(false);
+  const stableSinceRef = useRef(Date.now());
 
-  const reconnectTimeoutRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectImmediately = useCallback(() => {
+    if (!isLive || !autoRestartEnabled) {
+      setErrorMessage('انقطع بث القناة. اضغط إعادة المحاولة.');
+      setErrored(true);
+      setIsBuffering(false);
+      return;
+    }
 
-  const handleError = useCallback(() => {
-    errorCountRef.current += 1;
+    if (reconnectingRef.current) return;
 
-    if (errorCountRef.current >= VLC_ERROR_RETRY_LIMIT) {
+    retriesRef.current += 1;
+
+    if (retriesRef.current > VLC_MAX_IMMEDIATE_RETRIES) {
       onGiveUp();
       return;
     }
 
-    setErrorMessage('تعذر تشغيل هذا الرابط بالمشغل البديل.');
-    setErrored(true);
-  }, [onGiveUp]);
+    reconnectingRef.current = true;
+    lastProgressAtRef.current = Date.now();
+    lastCurrentTimeRef.current = null;
 
-  // إعادة تشغيل رابط القناة عند انتهاء مصدر TS.
+    setErrored(false);
+    setIsBuffering(true);
+
+    // إعادة إنشاء VLCPlayer فوراً بالرابط نفسه.
+    setStreamKey((current) => current + 1);
+  }, [isLive, autoRestartEnabled, onGiveUp]);
+
+  const handleError = useCallback(() => {
+    reconnectImmediately();
+  }, [reconnectImmediately]);
+
   const handleEnded = useCallback(() => {
-    // الأفلام والمسلسلات تحتفظ بسلوكها الطبيعي.
     if (!isLive) {
       onExit();
       return;
     }
 
-    if (!autoRestartEnabled) {
-      setErrorMessage('انتهى بث القناة. أعد المحاولة للاتصال مجددًا.');
-      setErrored(true);
-      return;
-    }
+    // لا نغلق شاشة القناة عند وصول onEnded من بث TS.
+    reconnectImmediately();
+  }, [isLive, onExit, reconnectImmediately]);
 
-    // إذا اشتغل البث أكثر من دقيقة، نبدأ من جديد بتأخير قصير.
-    if (Date.now() - sessionStartedAtRef.current > 60000) {
-      endRetryCountRef.current = 0;
-    }
-
-    const delay = Math.min(
-      END_RETRY_BASE_MS * Math.pow(2, endRetryCountRef.current),
-      END_RETRY_MAX_MS
-    );
-
-    endRetryCountRef.current = Math.min(
-      endRetryCountRef.current + 1,
-      4
-    );
-
-    setIsBuffering(true);
-
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-    }
-
-    reconnectTimeoutRef.current = setTimeout(() => {
-      reconnectTimeoutRef.current = null;
-
-      lastTimeRef.current = 0;
-      lastProgressAtRef.current = Date.now();
-      sessionStartedAtRef.current = Date.now();
-
-      setErrored(false);
-      setIsBuffering(true);
-
-      // إعادة إنشاء VLCPlayer بنفس رابط البث.
-      setStreamKey((value) => value + 1);
-    }, delay);
-  }, [isLive, autoRestartEnabled, onExit]);
-
-  const retry = useCallback(() => {
-    if (reconnectTimeoutRef.current) {
-      clearTimeout(reconnectTimeoutRef.current);
-      reconnectTimeoutRef.current = null;
-    }
-
-    errorCountRef.current = 0;
-    endRetryCountRef.current = 0;
-
-    lastTimeRef.current = 0;
+  const retryManually = useCallback(() => {
+    retriesRef.current = 0;
+    reconnectingRef.current = false;
+    hasPlayedRef.current = false;
+    lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
-    sessionStartedAtRef.current = Date.now();
+    stableSinceRef.current = Date.now();
 
     setErrored(false);
     setIsBuffering(true);
-    setStreamKey((value) => value + 1);
+    setStreamKey((current) => current + 1);
   }, []);
 
-  // تنظيف المؤقت عند الخروج من المشغل.
+  // السماح لمحاولة VLC الجديدة باستقبال الأحداث مباشرة.
   useEffect(() => {
-    return () => {
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
-    };
-  }, []);
+    reconnectingRef.current = false;
+  }, [streamKey]);
 
-  // اكتشاف توقف البث دون خطأ صريح.
+  // مراقبة الانقطاع الصامت بعد بدء البث.
   useEffect(() => {
     const interval = setInterval(() => {
-      if (errored || isBuffering) return;
+      if (!isLive || !autoRestartEnabled || errored || !hasPlayedRef.current) {
+        return;
+      }
 
       if (
         Date.now() - lastProgressAtRef.current >=
         VLC_STALL_THRESHOLD_MS
       ) {
-        lastProgressAtRef.current = Date.now();
-        handleError();
+        reconnectImmediately();
       }
-    }, 4000);
+    }, VLC_STALL_CHECK_MS);
 
     return () => clearInterval(interval);
-  }, [errored, isBuffering, handleError]);
+  }, [isLive, autoRestartEnabled, errored, reconnectImmediately]);
+
+  // تنظيف حالة المحاولات عند تغيير القناة.
+  useEffect(() => {
+    retriesRef.current = 0;
+    reconnectingRef.current = false;
+    hasPlayedRef.current = false;
+    lastCurrentTimeRef.current = null;
+    lastProgressAtRef.current = Date.now();
+    stableSinceRef.current = Date.now();
+  }, [source]);
 
   return (
     <View
@@ -174,7 +148,6 @@ export function VlcFallbackPlayer({
       {!errored ? (
         <VLCPlayer
           key={streamKey}
-          ref={playerRef}
           style={StyleSheet.absoluteFill}
           source={{
             uri: source,
@@ -185,28 +158,42 @@ export function VlcFallbackPlayer({
           }}
           autoplay
           autoAspectRatio
+          onLoad={() => {
+            lastProgressAtRef.current = Date.now();
+          }}
           onProgress={(event: { currentTime?: number }) => {
-            const currentTime = event?.currentTime ?? 0;
+            const currentTime = event?.currentTime;
 
-            if (Math.abs(currentTime - lastTimeRef.current) > 250) {
-              lastTimeRef.current = currentTime;
+            if (
+              typeof currentTime === 'number' &&
+              Number.isFinite(currentTime) &&
+              (
+                lastCurrentTimeRef.current === null ||
+                Math.abs(currentTime - lastCurrentTimeRef.current) > 0.25
+              )
+            ) {
+              lastCurrentTimeRef.current = currentTime;
               lastProgressAtRef.current = Date.now();
+              hasPlayedRef.current = true;
+              reconnectingRef.current = false;
+              setIsBuffering(false);
 
-              if (
-                Date.now() - sessionStartedAtRef.current > 60000
-              ) {
-                errorCountRef.current = 0;
-                endRetryCountRef.current = 0;
-                sessionStartedAtRef.current = Date.now();
-              }
-
-              if (isBuffering) {
-                setIsBuffering(false);
+              if (Date.now() - stableSinceRef.current >= 60000) {
+                retriesRef.current = 0;
+                stableSinceRef.current = Date.now();
               }
             }
           }}
-          onBuffering={() => setIsBuffering(true)}
-          onPlaying={() => setIsBuffering(false)}
+          onBuffering={() => {
+            setIsBuffering(true);
+          }}
+          onPlaying={() => {
+            hasPlayedRef.current = true;
+            reconnectingRef.current = false;
+            lastProgressAtRef.current = Date.now();
+            stableSinceRef.current = Date.now();
+            setIsBuffering(false);
+          }}
           onError={handleError}
           onEnded={handleEnded}
         />
@@ -222,7 +209,7 @@ export function VlcFallbackPlayer({
           </Text>
 
           <Pressable
-            onPress={retry}
+            onPress={retryManually}
             style={[
               styles.retryButton,
               { backgroundColor: colors.primary },
@@ -233,7 +220,6 @@ export function VlcFallbackPlayer({
               size={16}
               color={colors.primaryForeground}
             />
-
             <Text
               style={[
                 styles.retryText,
@@ -293,21 +279,18 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
   },
-
   center: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,
   },
-
   errorText: {
     fontFamily: 'Inter_500Medium',
     fontSize: 13,
     textAlign: 'center',
     paddingHorizontal: 30,
   },
-
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -316,12 +299,10 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
-
   retryText: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
   },
-
   topBar: {
     position: 'absolute',
     top: 12,
@@ -331,7 +312,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
-
   iconButton: {
     width: 36,
     height: 36,
@@ -339,7 +319,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-
   title: {
     flex: 1,
     color: '#FFFFFF',
@@ -347,13 +326,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'right',
   },
-
   badge: {
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-
   badgeText: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
