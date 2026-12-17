@@ -13,8 +13,7 @@ import {
   loadXtreamConfig,
   type XtreamConfig,
 } from '@/utils/xtream';
-
-let authToken = '';
+import { getAuthToken } from '@/data/firebaseAuth';
 
 let xtreamConfig = loadXtreamConfig({
   server_url: process.env.EXPO_PUBLIC_XTREAM_SERVER_URL,
@@ -58,43 +57,25 @@ const fetchWithTimeout = async (
   }
 };
 
+/**
+ * تسجيل الدخول المجهول والحصول على Firebase ID Token.
+ * إدارة الجلسة وتجديد التوكن تتم داخل firebaseAuth.ts.
+ */
 export const signInAnonymously = async (): Promise<void> => {
   if (!isFirebaseConfigured() || !firebaseConfig.apiKey) {
     return;
   }
 
-  const response = await fetchWithTimeout(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        returnSecureToken: true,
-      }),
-    }
-  );
-
-  if (!response.ok) {
-    throw new Error(
-      'تعذر الاتصال بخدمة Firebase Authentication.'
-    );
-  }
-
-  const payload = (await response.json()) as {
-    idToken?: string;
-  };
-
-  if (!payload.idToken) {
-    throw new Error(
-      'لم تُرجع Firebase جلسة مصادقة صالحة.'
-    );
-  }
-
-  authToken = payload.idToken;
+  await getAuthToken(true);
 };
 
+/**
+ * تنفيذ طلب Firebase Realtime Database.
+ *
+ * - يحصل على Token صالح قبل كل طلب.
+ * - إذا انتهت صلاحية Token، يجدد الجلسة ويعيد الطلب مرة واحدة.
+ * - لا يكرر الطلب عند أخطاء أخرى مثل 404 أو 500.
+ */
 const databaseRequest = async <T>(
   path: string,
   params: Record<string, string> = {},
@@ -104,22 +85,31 @@ const databaseRequest = async <T>(
     throw new Error('Firebase غير مهيأ بعد.');
   }
 
-  const query: Record<string, string> = {
-    ...params,
+  const url = `${firebaseConfig.databaseUrl}/${encodePath(path)}.json`;
+
+  const executeRequest = async (
+    forceRefresh: boolean
+  ): Promise<Response> => {
+    const token = await getAuthToken(forceRefresh);
+
+    const query: Record<string, string> = {
+      ...params,
+      auth: token,
+    };
+
+    return fetchWithTimeout(
+      withQuery(url, query),
+      undefined,
+      timeoutMs
+    );
   };
 
-  if (authToken) {
-    query.auth = authToken;
-  }
+  let response = await executeRequest(false);
 
-  const response = await fetchWithTimeout(
-    withQuery(
-      `${firebaseConfig.databaseUrl}/${encodePath(path)}.json`,
-      query
-    ),
-    undefined,
-    timeoutMs
-  );
+  // إعادة المحاولة مرة واحدة فقط عند انتهاء صلاحية التوكن.
+  if (response.status === 401 || response.status === 403) {
+    response = await executeRequest(true);
+  }
 
   if (!response.ok) {
     const detail = await response.text();
