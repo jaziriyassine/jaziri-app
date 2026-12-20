@@ -130,6 +130,31 @@ export default function PlayerScreen() {
 
   const previousEngineRef = useRef<'expo' | 'vlc'>('vlc');
 
+  // تقدم VLC لمتابعة المشاهدة والاستئناف.
+  const [vlcProgress, setVlcProgress] = useState({
+    currentTime: 0,
+    duration: 0,
+  });
+
+  const handleVlcProgress = useCallback(
+    (progress: {
+      currentTime: number;
+      duration: number;
+    }) => {
+      setVlcProgress((previous) => {
+        if (
+          previous.currentTime === progress.currentTime &&
+          previous.duration === progress.duration
+        ) {
+          return previous;
+        }
+
+        return progress;
+      });
+    },
+    []
+  );
+
   useEffect(() => {
     let cancelled = false;
 
@@ -688,6 +713,7 @@ export default function PlayerScreen() {
     reloadSource,
   ]);
 
+  // متابعة تقدم VLC وExpo من خلال نظام واحد.
   usePlayerProgress({
     player,
     isLive,
@@ -698,6 +724,9 @@ export default function PlayerScreen() {
     reloadSource,
     reportProgress,
     removeContinueWatching,
+    engine,
+    externalProgress:
+      engine === 'vlc' ? vlcProgress : undefined,
   });
 
   // كشف الانقطاع الصامت الذي لا يرسل حدث خطأ أو انتهاء.
@@ -781,6 +810,12 @@ export default function PlayerScreen() {
     lastProgressAtRef.current = Date.now();
 
     setSilentRecovery(false);
+
+    // لا نحتفظ بتقدم المصدر السابق عند الانتقال إلى مصدر جديد.
+    setVlcProgress({
+      currentTime: 0,
+      duration: 0,
+    });
   }, [source]);
 
   const isAutomaticRefresh =
@@ -831,6 +866,10 @@ export default function PlayerScreen() {
           onGiveUp={() => setEngine('expo')}
           isLive={isLive}
           autoRestartEnabled={autoRestartChannel}
+          initialPositionSeconds={Number(
+            params.resumeSeconds ?? 0
+          )}
+          onProgressChange={handleVlcProgress}
         />
       </View>
     );
