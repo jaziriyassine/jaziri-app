@@ -1,3 +1,4 @@
+
 // components/player/VlcFallbackPlayer.tsx
 
 import React, {
@@ -488,26 +489,38 @@ export function VlcFallbackPlayer({
   ]);
 
   // استقبال أزرار الوسائط من InputManager.
+  // Play وPause يعملان للقنوات والأفلام والمسلسلات.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
-      if (isLive) return;
-
       if (action === 'play') {
         pausedRef.current = false;
         setPaused(false);
         showControls();
-      } else if (action === 'pause') {
+        return;
+      }
+
+      if (action === 'pause') {
         pausedRef.current = true;
         setPaused(true);
         showControls();
-      } else if (action === 'play_pause') {
+        return;
+      }
+
+      if (action === 'play_pause') {
         setPaused((previous) => {
           const next = !previous;
           pausedRef.current = next;
           return next;
         });
+
         showControls();
-      } else if (action === 'stop') {
+        return;
+      }
+
+      // Stop والترجيع والتقديم للمحتوى المسجل فقط.
+      if (isLive) return;
+
+      if (action === 'stop') {
         stopPlayback();
       } else if (action === 'rewind') {
         seekBy(-SEEK_STEP_SECONDS);
