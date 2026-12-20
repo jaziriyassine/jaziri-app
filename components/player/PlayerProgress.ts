@@ -18,21 +18,7 @@ type ContinueWatchingParams = {
   episodeId?: string;
 };
 
-type ReportProgressArgs = {
-  key: string;
-  kind: 'movie' | 'episode';
-  refId: string;
-  title: string;
-  posterUrl?: string;
-  videoUrl: string;
-  positionSeconds: number;
-  durationSeconds?: number;
-  seriesId?: string;
-  seriesTitle?: string;
-  episodeId?: string;
-};
-
-type ExternalProgress = {
+type Progress = {
   currentTime: number;
   duration: number;
 };
@@ -47,11 +33,21 @@ type Options = {
   reloadSource: (
     mode: Exclude<RefreshMode, null>
   ) => Promise<void>;
-  reportProgress: (args: ReportProgressArgs) => void;
+  reportProgress: (item: {
+    key: string;
+    kind: 'movie' | 'episode';
+    refId: string;
+    title: string;
+    posterUrl?: string;
+    videoUrl: string;
+    positionSeconds: number;
+    durationSeconds?: number;
+    seriesId?: string;
+    seriesTitle?: string;
+    episodeId?: string;
+  }) => void;
   removeContinueWatching: (key: string) => Promise<void> | void;
-
-  // عندما يكون VLC هو المشغل النشط، نمرر تقدمه هنا.
-  externalProgress?: ExternalProgress;
+  externalProgress?: Progress;
   engine?: 'expo' | 'vlc';
 };
 
@@ -72,7 +68,7 @@ export function usePlayerProgress({
   const resumeAppliedRef = useRef(false);
   const lastReportedAtRef = useRef(0);
 
-  const latestProgressRef = useRef<ExternalProgress>({
+  const latestProgressRef = useRef<Progress>({
     currentTime: 0,
     duration: 0,
   });
@@ -86,7 +82,7 @@ export function usePlayerProgress({
     removeContinueWatching,
   });
 
-  // حفظ آخر تقدم معروف حتى يمكن تسجيله عند مغادرة الشاشة.
+  // الاحتفاظ بآخر تقدم معروف.
   if (engine === 'vlc' && externalProgress) {
     latestProgressRef.current = externalProgress;
   } else if (engine === 'expo') {
@@ -94,9 +90,10 @@ export function usePlayerProgress({
       currentTime: Number.isFinite(player.currentTime)
         ? player.currentTime
         : 0,
-      duration: Number.isFinite(player.duration)
-        ? player.duration
-        : 0,
+      duration:
+        Number.isFinite(player.duration) && player.duration > 0
+          ? player.duration
+          : 0,
     };
   }
 
@@ -113,33 +110,61 @@ export function usePlayerProgress({
     nearEndRefreshRef.current = false;
     resumeAppliedRef.current = false;
     lastReportedAtRef.current = 0;
+
+    latestProgressRef.current = {
+      currentTime: 0,
+      duration: 0,
+    };
   }, [source]);
 
-  // متابعة Expo Video كما كان سابقاً.
+  const createProgressItem = (
+    currentTime: number,
+    duration: number
+  ) => {
+    if (!params.continueKey) return null;
+
+    return {
+      key: String(params.continueKey),
+      kind: params.kind === 'episode'
+        ? 'episode' as const
+        : 'movie' as const,
+      refId: params.episodeId
+        ? String(params.episodeId)
+        : String(params.continueKey),
+      title: String(title ?? ''),
+      posterUrl: params.posterUrl,
+      videoUrl: source,
+      positionSeconds: currentTime,
+      durationSeconds:
+        Number.isFinite(duration) && duration > 0
+          ? duration
+          : undefined,
+      seriesId: params.seriesId,
+      seriesTitle: params.seriesTitle,
+      episodeId: params.episodeId,
+    };
+  };
+
+  // Expo Video: استئناف ومتابعة وتحديث HLS.
   useEffect(() => {
     if (engine !== 'expo') return;
 
     const statusSubscription = player.addListener(
       'statusChange',
-      ({ status: nextStatus }) => {
-        if (nextStatus !== 'readyToPlay') return;
+      ({ status }) => {
+        if (status !== 'readyToPlay') return;
+        if (isLive || resumeAppliedRef.current) return;
+
+        const resumeSeconds = Number(params.resumeSeconds);
 
         if (
-          !isLive &&
-          !resumeAppliedRef.current &&
-          params.resumeSeconds
+          Number.isFinite(resumeSeconds) &&
+          resumeSeconds > 0
         ) {
-          const resumeSeconds = Number(params.resumeSeconds);
-
-          if (
-            Number.isFinite(resumeSeconds) &&
-            resumeSeconds > 0
-          ) {
-            player.currentTime = resumeSeconds;
-          }
-
-          resumeAppliedRef.current = true;
+          player.currentTime = resumeSeconds;
         }
+
+        resumeAppliedRef.current = true;
       }
     );
 
@@ -150,26 +175,26 @@ export function usePlayerProgress({
 
         const duration = player.duration;
 
+        const safeDuration =
+          Number.isFinite(duration) && duration > 0
+            ? duration
+            : 0;
+
         latestProgressRef.current = {
           currentTime,
-          duration:
-            Number.isFinite(duration) && duration > 0
-              ? duration
-              : 0,
+          duration: safeDuration,
         };
 
-        // تحديث HLS قبل النهاية لأفلام وحلقات Expo فقط.
         if (
           isHls &&
           !isLive &&
           !player.isLive &&
-          !nearEndRefreshRef.current
+          !nearEndRefreshRef.current &&
+          safeDuration > 0
         ) {
-          const remaining = duration - currentTime;
+          const remaining = safeDuration - currentTime;
 
           if (
-            Number.isFinite(duration) &&
-            duration > 0 &&
             remaining > 0 &&
             remaining <= HLS_REFRESH_LEAD_SECONDS
           ) {
@@ -178,38 +203,26 @@ export function usePlayerProgress({
           }
         }
 
-        if (!isLive && params.continueKey) {
-          const now = Date.now();
+        if (isLive) return;
 
-          if (
-            now - lastReportedAtRef.current >=
-            PROGRESS_REPORT_INTERVAL_MS
-          ) {
-            lastReportedAtRef.current = now;
+        const now = Date.now();
 
-            reportProgress({
-              key: String(params.continueKey),
-              kind:
-                params.kind === 'episode'
-                  ? 'episode'
-                  : 'movie',
-              refId: params.episodeId
-                ? String(params.episodeId)
-                : String(params.continueKey),
-              title: String(title ?? ''),
-              posterUrl: params.posterUrl,
-              videoUrl: source,
-              positionSeconds: currentTime,
-              durationSeconds:
-                Number.isFinite(duration) && duration > 0
-                  ? duration
-                  : undefined,
-              seriesId: params.seriesId,
-              seriesTitle: params.seriesTitle,
-              episodeId: params.episodeId,
-            });
-          }
+        if (
+          now - lastReportedAtRef.current <
+          PROGRESS_REPORT_INTERVAL_MS
+        ) {
+          return;
         }
+
+        const item = createProgressItem(
+          currentTime,
+          safeDuration
+        );
+
+        if (!item) return;
+
+        lastReportedAtRef.current = now;
+        reportProgress(item);
       }
     );
 
@@ -235,15 +248,17 @@ export function usePlayerProgress({
     title,
   ]);
 
-  // متابعة VLC: يستقبل الوقت والمدة من onProgress.
+  // VLC: استقبال التقدم من VlcFallbackPlayer.
   useEffect(() => {
     if (engine !== 'vlc' || isLive) return;
-    if (!params.continueKey) return;
     if (!externalProgress) return;
 
     const { currentTime, duration } = externalProgress;
 
-    if (!Number.isFinite(currentTime) || currentTime < 0) {
+    if (
+      !Number.isFinite(currentTime) ||
+      currentTime < 0
+    ) {
       return;
     }
 
@@ -264,29 +279,15 @@ export function usePlayerProgress({
       return;
     }
 
-    lastReportedAtRef.current = now;
+    const item = createProgressItem(
+      currentTime,
+      duration
+    );
 
-    reportProgress({
-      key: String(params.continueKey),
-      kind:
-        params.kind === 'episode'
-          ? 'episode'
-          : 'movie',
-      refId: params.episodeId
-        ? String(params.episodeId)
-        : String(params.continueKey),
-      title: String(title ?? ''),
-      posterUrl: params.posterUrl,
-      videoUrl: source,
-      positionSeconds: currentTime,
-      durationSeconds:
-        Number.isFinite(duration) && duration > 0
-          ? duration
-          : undefined,
-      seriesId: params.seriesId,
-      seriesTitle: params.seriesTitle,
-      episodeId: params.episodeId,
-    });
+    if (!item) return;
+
+    lastReportedAtRef.current = now;
+    reportProgress(item);
   }, [
     engine,
     externalProgress?.currentTime,
@@ -303,7 +304,7 @@ export function usePlayerProgress({
     title,
   ]);
 
-  // تسجيل آخر موضع عند مغادرة المشغل، سواء كان VLC أو Expo.
+  // حفظ آخر تقدم عند مغادرة الشاشة.
   useEffect(() => {
     return () => {
       const latest = latestArgsRef.current;
@@ -317,31 +318,19 @@ export function usePlayerProgress({
 
       if (
         !Number.isFinite(currentTime) ||
-        currentTime < 10
+        currentTime < 15
       ) {
         return;
       }
 
-      const key = String(latest.params.continueKey);
-
-      if (
-        Number.isFinite(duration) &&
-        duration > 0 &&
-        duration - currentTime <= 20
-      ) {
-        void latest.removeContinueWatching(key);
-        return;
-      }
-
-      latest.reportProgress({
-        key,
-        kind:
-          latest.params.kind === 'episode'
-            ? 'episode'
-            : 'movie',
+      const item = {
+        key: String(latest.params.continueKey),
+        kind: latest.params.kind === 'episode'
+          ? 'episode' as const
+          : 'movie' as const,
         refId: latest.params.episodeId
           ? String(latest.params.episodeId)
-          : key,
+          : String(latest.params.continueKey),
         title: String(latest.title ?? ''),
         posterUrl: latest.params.posterUrl,
         videoUrl: latest.source,
@@ -353,7 +342,10 @@ export function usePlayerProgress({
         seriesId: latest.params.seriesId,
         seriesTitle: latest.params.seriesTitle,
         episodeId: latest.params.episodeId,
-      });
+      };
+
+      // LibraryContext يحذف العنصر تلقائياً إذا اكتملت المشاهدة.
+      latest.reportProgress(item);
     };
   }, []);
 }
