@@ -158,7 +158,7 @@ async function databaseGet<T>(
 }
 
 /**
- * إحصائيات القنوات:
+ * إحصائيات القنوات.
  * أسماء الفئات وعدد القنوات فقط.
  * لا يتم تحميل روابط البث.
  */
@@ -225,7 +225,10 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
 
 /**
  * إحصائيات الأفلام والمسلسلات.
- * يعتمد على catalog_index ولا يحمل العناصر كاملة.
+ * يعتمد على catalog_index عندما يكون موجوداً.
+ *
+ * عند عدم وجود الفهرس:
+ * يقرأ مفاتيح العقدة الأصلية فقط باستخدام shallow.
  */
 async function readMediaStats(
   collection: 'movies' | 'series',
@@ -371,11 +374,17 @@ export async function readLazyChannels(
 /**
  * تحميل صفحة من الأفلام أو المسلسلات داخل فئة واحدة.
  *
+ * إذا كانت الفئة all:
+ * نقرأ المفاتيح من العقدة الأصلية مباشرة.
+ *
+ * إذا كانت فئة عادية:
+ * نقرأ المعرفات من catalog_index.
+ *
  * المسلسلات:
- * نقرأ info فقط، ولا نقرأ الحلقات.
+ * نقرأ info فقط ولا نقرأ الحلقات.
  *
  * الأفلام:
- * نقرأ بيانات الفيلم.
+ * نقرأ بيانات الفيلم من movies/{id}.
  */
 export async function readLazyMedia(
   collection: 'movies' | 'series',
@@ -383,40 +392,81 @@ export async function readLazyMedia(
   limit = 30,
   cursor?: string,
 ): Promise<LazyPage<Record<string, unknown>>> {
-  const idsPayload = await databaseGet<
-    Record<string, boolean | null> | null
-  >(
-    `catalog_index/${collection}/items/${categoryId}`,
-    {
-      orderBy: '"$key"',
-      limitToFirst: String(limit + 1),
-      ...(cursor
-        ? { startAt: JSON.stringify(cursor) }
-        : {}),
-    },
-  );
+  const path = COLLECTION_PATHS[collection];
 
-  let ids = firebaseKeySort(
-    Object.keys(idsPayload ?? {}).filter(
-      (id) => idsPayload?.[id] === true,
-    ),
-  );
+  let ids: string[];
 
-  if (cursor) {
-    ids = ids.filter((id) => id !== cursor);
+  if (categoryId === 'all') {
+    // لا ننزل بيانات الأفلام أو المسلسلات كاملة.
+    // نطلب أسماء المفاتيح فقط.
+    const rootKeys = await databaseGet<
+      Record<string, unknown> | null
+    >(
+      path,
+      { shallow: 'true' },
+    );
+
+    ids = numericSort(
+      Object.keys(rootKeys ?? {}),
+    );
+
+    if (cursor) {
+      const cursorIndex = ids.indexOf(cursor);
+
+      if (cursorIndex >= 0) {
+        ids = ids.slice(cursorIndex + 1);
+      } else {
+        ids = ids.filter((id) => {
+          const a = Number(id);
+          const b = Number(cursor);
+
+          if (
+            Number.isFinite(a) &&
+            Number.isFinite(b)
+          ) {
+            return a > b;
+          }
+
+          return id.localeCompare(cursor) > 0;
+        });
+      }
+    }
+  } else {
+    const idsPayload = await databaseGet<
+      Record<string, boolean | null> | null
+    >(
+      `catalog_index/${collection}/items/${categoryId}`,
+      {
+        orderBy: '"$key"',
+        limitToFirst: String(limit + 1),
+        ...(cursor
+          ? { startAt: JSON.stringify(cursor) }
+          : {}),
+      },
+    );
+
+    ids = firebaseKeySort(
+      Object.keys(idsPayload ?? {}).filter(
+        (id) => idsPayload?.[id] === true,
+      ),
+    );
+
+    if (cursor) {
+      ids = ids.filter((id) => id !== cursor);
+    }
   }
 
   const hasMore = ids.length > limit;
   const selectedIds = ids.slice(0, limit);
-
-  const path = COLLECTION_PATHS[collection];
 
   const items = await Promise.all(
     selectedIds.map(async (id) => {
       if (collection === 'series') {
         const info = await databaseGet<
           Record<string, unknown> | null
-        >(`${path}/${id}/info`).catch(() => null);
+        >(
+          `${path}/${id}/info`,
+        ).catch(() => null);
 
         if (!info) {
           return null;
@@ -430,10 +480,15 @@ export async function readLazyMedia(
 
       const item = await databaseGet<
         Record<string, unknown> | null
-      >(`${path}/${id}`).catch(() => null);
+      >(
+        `${path}/${id}`,
+      ).catch(() => null);
 
       return item
-        ? { id, ...item }
+        ? {
+            id,
+            ...item,
+          }
         : null;
     }),
   );
@@ -503,7 +558,8 @@ function parseMediaCursor(
   let itemCursor: string | undefined;
 
   try {
-    itemCursor = decodeURIComponent(parts[2]) || undefined;
+    itemCursor =
+      decodeURIComponent(parts[2]) || undefined;
   } catch {
     itemCursor = undefined;
   }
@@ -517,12 +573,10 @@ function parseMediaCursor(
 /**
  * تحميل صفحة من جميع الفئات.
  *
- * هذه هي الدالة التي يستخدمها AppContext:
- * - لا تقتصر على فئة واحدة.
- * - تنتقل تلقائياً إلى الفئة التالية.
- * - تحفظ مؤشر كل صفحة.
- * - لا تكرر آخر عنصر بين الصفحات.
- * - لا تحمل حلقات المسلسلات.
+ * - ينتقل تلقائياً إلى الفئة التالية.
+ * - يحفظ مؤشر كل صفحة.
+ * - لا يكرر آخر عنصر بين الصفحات.
+ * - لا يحمل حلقات المسلسلات.
  */
 export async function readLazyMediaPage(
   collection: 'movies' | 'series',
