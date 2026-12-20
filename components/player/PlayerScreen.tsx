@@ -244,6 +244,18 @@ export default function PlayerScreen() {
     }
   }, [engine, player]);
 
+  // تشغيل مباشر من أزرار Play في الريموت.
+  const playPlayback = useCallback(() => {
+    if (engine !== 'expo') return;
+    player.play();
+  }, [engine, player]);
+
+  // إيقاف مؤقت مباشر من أزرار Pause في الريموت.
+  const pausePlayback = useCallback(() => {
+    if (engine !== 'expo') return;
+    player.pause();
+  }, [engine, player]);
+
   const stopPlayback = useCallback(() => {
     if (isLive || engine !== 'expo') return;
 
@@ -554,6 +566,8 @@ export default function PlayerScreen() {
     onZap: zapTo,
     onJumpToChannelNumber: jumpToChannelNumber,
     onPlayPause: togglePlayPause,
+    onPlay: playPlayback,
+    onPause: pausePlayback,
     onStop: stopPlayback,
     onSeek: seekBy,
     onExit: exitPlayer,
