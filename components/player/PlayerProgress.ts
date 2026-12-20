@@ -1,6 +1,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { VideoPlayer } from 'expo-video';
+import type { ContinueWatchingItem } from '@/context/LibraryContext';
 import type { RefreshMode } from './PlayerScreen';
 
 const HLS_REFRESH_LEAD_SECONDS = 8;
@@ -23,6 +24,8 @@ type Progress = {
   duration: number;
 };
 
+type ProgressItem = Omit<ContinueWatchingItem, 'updatedAt'>;
+
 type Options = {
   player: VideoPlayer;
   isLive: boolean;
@@ -33,19 +36,10 @@ type Options = {
   reloadSource: (
     mode: Exclude<RefreshMode, null>
   ) => Promise<void>;
-  reportProgress: (item: {
-    key: string;
-    kind: 'movie' | 'episode';
-    refId: string;
-    title: string;
-    posterUrl?: string;
-    videoUrl: string;
-    positionSeconds: number;
-    durationSeconds?: number;
-    seriesId?: string;
-    seriesTitle?: string;
-    episodeId?: string;
-  }) => void;
+  reportProgress: (
+    item: ProgressItem,
+    force?: boolean
+  ) => void;
   removeContinueWatching: (key: string) => Promise<void> | void;
   externalProgress?: Progress;
   engine?: 'expo' | 'vlc';
@@ -60,7 +54,6 @@ export function usePlayerProgress({
   params,
   reloadSource,
   reportProgress,
-  removeContinueWatching,
   externalProgress,
   engine = 'expo',
 }: Options) {
@@ -79,16 +72,24 @@ export function usePlayerProgress({
     title,
     params,
     reportProgress,
-    removeContinueWatching,
   });
 
-  // الاحتفاظ بآخر تقدم معروف.
+  // حفظ آخر قيم تقدم متاحة دائماً.
   if (engine === 'vlc' && externalProgress) {
-    latestProgressRef.current = externalProgress;
+    latestProgressRef.current = {
+      currentTime: Number.isFinite(externalProgress.currentTime)
+        ? Math.max(0, externalProgress.currentTime)
+        : 0,
+      duration:
+        Number.isFinite(externalProgress.duration) &&
+        externalProgress.duration > 0
+          ? externalProgress.duration
+          : 0,
+    };
   } else if (engine === 'expo') {
     latestProgressRef.current = {
       currentTime: Number.isFinite(player.currentTime)
-        ? player.currentTime
+        ? Math.max(0, player.currentTime)
         : 0,
       duration:
         Number.isFinite(player.duration) && player.duration > 0
@@ -103,9 +104,38 @@ export function usePlayerProgress({
     title,
     params,
     reportProgress,
-    removeContinueWatching,
   };
 
+  const createProgressItem = (
+    currentTime: number,
+    duration: number
+  ): ProgressItem | null => {
+    if (!params.continueKey) return null;
+
+    return {
+      key: String(params.continueKey),
+      kind:
+        params.kind === 'episode'
+          ? 'episode'
+          : 'movie',
+      refId: params.episodeId
+        ? String(params.episodeId)
+        : String(params.continueKey),
+      title: String(title ?? ''),
+      posterUrl: params.posterUrl,
+      videoUrl: source,
+      positionSeconds: Math.max(0, currentTime),
+      durationSeconds:
+        Number.isFinite(duration) && duration > 0
+          ? duration
+          : undefined,
+      seriesId: params.seriesId,
+      seriesTitle: params.seriesTitle,
+      episodeId: params.episodeId,
+    };
+  };
+
+  // تصفير بيانات المصدر السابق عند الانتقال إلى فيديو أو حلقة جديدة.
   useEffect(() => {
     nearEndRefreshRef.current = false;
     resumeAppliedRef.current = false;
@@ -117,35 +147,7 @@ export function usePlayerProgress({
     };
   }, [source]);
 
-  const createProgressItem = (
-    currentTime: number,
-    duration: number
-  ) => {
-    if (!params.continueKey) return null;
-
-    return {
-      key: String(params.continueKey),
-      kind: params.kind === 'episode'
-        ? 'episode' as const
-        : 'movie' as const,
-      refId: params.episodeId
-        ? String(params.episodeId)
-        : String(params.continueKey),
-      title: String(title ?? ''),
-      posterUrl: params.posterUrl,
-      videoUrl: source,
-      positionSeconds: currentTime,
-      durationSeconds:
-        Number.isFinite(duration) && duration > 0
-          ? duration
-          : undefined,
-      seriesId: params.seriesId,
-      seriesTitle: params.seriesTitle,
-      episodeId: params.episodeId,
-    };
-  };
-
-  // Expo Video: استئناف ومتابعة وتحديث HLS.
+  // Expo Video: الاستئناف ومراقبة تقدم الفيديو وتحديث HLS.
   useEffect(() => {
     if (engine !== 'expo') return;
 
@@ -161,7 +163,12 @@ export function usePlayerProgress({
           Number.isFinite(resumeSeconds) &&
           resumeSeconds > 0
         ) {
-          player.currentTime = resumeSeconds;
+          const safeResume = Number.isFinite(player.duration) &&
+            player.duration > 0
+            ? Math.min(resumeSeconds, player.duration)
+            : resumeSeconds;
+
+          player.currentTime = safeResume;
         }
 
         resumeAppliedRef.current = true;
@@ -173,15 +180,14 @@ export function usePlayerProgress({
       ({ currentTime }) => {
         if (!Number.isFinite(currentTime)) return;
 
-        const duration = player.duration;
-
+        const rawDuration = player.duration;
         const safeDuration =
-          Number.isFinite(duration) && duration > 0
-            ? duration
+          Number.isFinite(rawDuration) && rawDuration > 0
+            ? rawDuration
             : 0;
 
         latestProgressRef.current = {
-          currentTime,
+          currentTime: Math.max(0, currentTime),
           duration: safeDuration,
         };
 
@@ -248,12 +254,14 @@ export function usePlayerProgress({
     title,
   ]);
 
-  // VLC: استقبال التقدم من VlcFallbackPlayer.
+  // VLC: استقبال التقدم بالثواني بعد تحويله داخل VlcFallbackPlayer.
   useEffect(() => {
-    if (engine !== 'vlc' || isLive) return;
-    if (!externalProgress) return;
+    if (engine !== 'vlc' || isLive || !externalProgress) {
+      return;
+    }
 
-    const { currentTime, duration } = externalProgress;
+    const currentTime = externalProgress.currentTime;
+    const duration = externalProgress.duration;
 
     if (
       !Number.isFinite(currentTime) ||
@@ -304,7 +312,7 @@ export function usePlayerProgress({
     title,
   ]);
 
-  // حفظ آخر تقدم عند مغادرة الشاشة.
+  // حفظ آخر موضع عند مغادرة المشغل، مع تجاوز مهلة الكتابة العادية.
   useEffect(() => {
     return () => {
       const latest = latestArgsRef.current;
@@ -323,11 +331,12 @@ export function usePlayerProgress({
         return;
       }
 
-      const item = {
+      const item: ProgressItem = {
         key: String(latest.params.continueKey),
-        kind: latest.params.kind === 'episode'
-          ? 'episode' as const
-          : 'movie' as const,
+        kind:
+          latest.params.kind === 'episode'
+            ? 'episode'
+            : 'movie',
         refId: latest.params.episodeId
           ? String(latest.params.episodeId)
           : String(latest.params.continueKey),
@@ -344,8 +353,8 @@ export function usePlayerProgress({
         episodeId: latest.params.episodeId,
       };
 
-      // LibraryContext يحذف العنصر تلقائياً إذا اكتملت المشاهدة.
-      latest.reportProgress(item);
+      // force=true يضمن عدم منع آخر تقدم بسبب مهلة التخزين.
+      latest.reportProgress(item, true);
     };
   }, []);
 }
