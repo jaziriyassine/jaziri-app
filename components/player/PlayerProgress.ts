@@ -1,21 +1,40 @@
+
 import { useEffect, useRef } from 'react';
 import type { VideoPlayer } from 'expo-video';
 import type { RefreshMode } from './PlayerScreen';
 
 const HLS_REFRESH_LEAD_SECONDS = 8;
-// كل كم ثانية من التشغيل الفعلي نكتب تقدّم "متابعة المشاهدة" (الكتابة نفسها مقيّدة أيضًا داخل LibraryContext).
 const PROGRESS_REPORT_INTERVAL_MS = 5000;
 
 type ContinueWatchingParams = {
-  title?: string; kind?: string; channelId?: string;
-  resumeSeconds?: string; continueKey?: string; posterUrl?: string;
-  seriesId?: string; seriesTitle?: string; episodeId?: string;
+  title?: string;
+  kind?: string;
+  channelId?: string;
+  resumeSeconds?: string;
+  continueKey?: string;
+  posterUrl?: string;
+  seriesId?: string;
+  seriesTitle?: string;
+  episodeId?: string;
 };
 
 type ReportProgressArgs = {
-  key: string; kind: 'movie' | 'episode'; refId: string; title: string;
-  posterUrl?: string; videoUrl: string; positionSeconds: number; durationSeconds?: number;
-  seriesId?: string; seriesTitle?: string; episodeId?: string;
+  key: string;
+  kind: 'movie' | 'episode';
+  refId: string;
+  title: string;
+  posterUrl?: string;
+  videoUrl: string;
+  positionSeconds: number;
+  durationSeconds?: number;
+  seriesId?: string;
+  seriesTitle?: string;
+  episodeId?: string;
+};
+
+type ExternalProgress = {
+  currentTime: number;
+  duration: number;
 };
 
 type Options = {
@@ -25,112 +44,317 @@ type Options = {
   source: string;
   title?: string;
   params: ContinueWatchingParams;
-  reloadSource: (mode: Exclude<RefreshMode, null>) => Promise<void>;
+  reloadSource: (
+    mode: Exclude<RefreshMode, null>
+  ) => Promise<void>;
   reportProgress: (args: ReportProgressArgs) => void;
   removeContinueWatching: (key: string) => Promise<void> | void;
+
+  // عندما يكون VLC هو المشغل النشط، نمرر تقدمه هنا.
+  externalProgress?: ExternalProgress;
+  engine?: 'expo' | 'vlc';
 };
 
-/**
- * usePlayerProgress
- * -------------------
- * كل ما يخص "الوقت والتقدّم" داخل شاشة المشغّل، منفصل عن منطق إعادة
- * الاتصال بعد عطل/تعليق (يبقى في PlayerScreen لارتباطه المباشر بحالة
- * الاتصال نفسها):
- * 1) إعادة قراءة سلسة قبل نهاية مقاطع HLS (أفلام/حلقات فقط).
- * 2) استئناف المشاهدة من آخر موضع محفوظ (مرة واحدة فقط عند أول تشغيل).
- * 3) تسجيل تقدّم "متابعة المشاهدة" دوريًا أثناء التشغيل.
- * 4) كتابة آخر موضع فورًا عند مغادرة الشاشة (أو حذفه إذا اكتمل الفيديو).
- * نفس السلوك تمامًا الموجود سابقًا داخل PlayerScreen، فقط بملف مستقل.
- */
 export function usePlayerProgress({
-  player, isLive, isHls, source, title, params, reloadSource, reportProgress, removeContinueWatching,
+  player,
+  isLive,
+  isHls,
+  source,
+  title,
+  params,
+  reloadSource,
+  reportProgress,
+  removeContinueWatching,
+  externalProgress,
+  engine = 'expo',
 }: Options) {
   const nearEndRefreshRef = useRef(false);
   const resumeAppliedRef = useRef(false);
   const lastReportedAtRef = useRef(0);
 
+  const latestProgressRef = useRef<ExternalProgress>({
+    currentTime: 0,
+    duration: 0,
+  });
+
+  const latestArgsRef = useRef({
+    isLive,
+    source,
+    title,
+    params,
+    reportProgress,
+    removeContinueWatching,
+  });
+
+  // حفظ آخر تقدم معروف حتى يمكن تسجيله عند مغادرة الشاشة.
+  if (engine === 'vlc' && externalProgress) {
+    latestProgressRef.current = externalProgress;
+  } else if (engine === 'expo') {
+    latestProgressRef.current = {
+      currentTime: Number.isFinite(player.currentTime)
+        ? player.currentTime
+        : 0,
+      duration: Number.isFinite(player.duration)
+        ? player.duration
+        : 0,
+    };
+  }
+
+  latestArgsRef.current = {
+    isLive,
+    source,
+    title,
+    params,
+    reportProgress,
+    removeContinueWatching,
+  };
+
   useEffect(() => {
     nearEndRefreshRef.current = false;
+    resumeAppliedRef.current = false;
+    lastReportedAtRef.current = 0;
   }, [source]);
 
+  // متابعة Expo Video كما كان سابقاً.
   useEffect(() => {
-    // استئناف المشاهدة من حيث توقّف المستخدم آخر مرة (فيلم/حلقة فقط، مرة واحدة).
-    const statusSubscription = player.addListener('statusChange', ({ status: nextStatus }) => {
-      if (nextStatus !== 'readyToPlay') return;
-      if (!isLive && !resumeAppliedRef.current && params.resumeSeconds) {
-        const resumeSeconds = Number(params.resumeSeconds);
-        if (Number.isFinite(resumeSeconds) && resumeSeconds > 0) {
-          player.currentTime = resumeSeconds;
-        }
-        resumeAppliedRef.current = true;
-      }
-    });
+    if (engine !== 'expo') return;
 
-    const timeSubscription = player.addListener('timeUpdate', ({ currentTime }) => {
-      // 1) إعادة قراءة سلسة قبل نهاية مقاطع HLS للفيديو حسب الطلب (أفلام/حلقات فقط).
-      if (isHls && !isLive && !player.isLive && !nearEndRefreshRef.current) {
+    const statusSubscription = player.addListener(
+      'statusChange',
+      ({ status: nextStatus }) => {
+        if (nextStatus !== 'readyToPlay') return;
+
+        if (
+          !isLive &&
+          !resumeAppliedRef.current &&
+          params.resumeSeconds
+        ) {
+          const resumeSeconds = Number(params.resumeSeconds);
+
+          if (
+            Number.isFinite(resumeSeconds) &&
+            resumeSeconds > 0
+          ) {
+            player.currentTime = resumeSeconds;
+          }
+
+          resumeAppliedRef.current = true;
+        }
+      }
+    );
+
+    const timeSubscription = player.addListener(
+      'timeUpdate',
+      ({ currentTime }) => {
+        if (!Number.isFinite(currentTime)) return;
+
         const duration = player.duration;
-        const remaining = duration - currentTime;
-        if (Number.isFinite(duration) && duration > 0 && Number.isFinite(currentTime) && remaining > 0 && remaining <= HLS_REFRESH_LEAD_SECONDS) {
-          nearEndRefreshRef.current = true;
-          void reloadSource('near-end');
-        }
-      }
 
-      // 2) تسجيل تقدّم "متابعة المشاهدة" لأفلام/حلقات فقط (البث المباشر يُسجَّل في السجل عند البدء فقط).
-      if (!isLive && params.continueKey && Number.isFinite(currentTime)) {
-        const now = Date.now();
-        if (now - lastReportedAtRef.current >= PROGRESS_REPORT_INTERVAL_MS) {
-          lastReportedAtRef.current = now;
-          const duration = player.duration;
-          reportProgress({
-            key: String(params.continueKey),
-            kind: params.kind === 'episode' ? 'episode' : 'movie',
-            refId: params.episodeId ? String(params.episodeId) : String(params.continueKey),
-            title: String(title ?? ''),
-            posterUrl: params.posterUrl,
-            videoUrl: source,
-            positionSeconds: currentTime,
-            durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : undefined,
-            seriesId: params.seriesId,
-            seriesTitle: params.seriesTitle,
-            episodeId: params.episodeId,
-          });
+        latestProgressRef.current = {
+          currentTime,
+          duration:
+            Number.isFinite(duration) && duration > 0
+              ? duration
+              : 0,
+        };
+
+        // تحديث HLS قبل النهاية لأفلام وحلقات Expo فقط.
+        if (
+          isHls &&
+          !isLive &&
+          !player.isLive &&
+          !nearEndRefreshRef.current
+        ) {
+          const remaining = duration - currentTime;
+
+          if (
+            Number.isFinite(duration) &&
+            duration > 0 &&
+            remaining > 0 &&
+            remaining <= HLS_REFRESH_LEAD_SECONDS
+          ) {
+            nearEndRefreshRef.current = true;
+            void reloadSource('near-end');
+          }
+        }
+
+        if (!isLive && params.continueKey) {
+          const now = Date.now();
+
+          if (
+            now - lastReportedAtRef.current >=
+            PROGRESS_REPORT_INTERVAL_MS
+          ) {
+            lastReportedAtRef.current = now;
+
+            reportProgress({
+              key: String(params.continueKey),
+              kind:
+                params.kind === 'episode'
+                  ? 'episode'
+                  : 'movie',
+              refId: params.episodeId
+                ? String(params.episodeId)
+                : String(params.continueKey),
+              title: String(title ?? ''),
+              posterUrl: params.posterUrl,
+              videoUrl: source,
+              positionSeconds: currentTime,
+              durationSeconds:
+                Number.isFinite(duration) && duration > 0
+                  ? duration
+                  : undefined,
+              seriesId: params.seriesId,
+              seriesTitle: params.seriesTitle,
+              episodeId: params.episodeId,
+            });
+          }
         }
       }
-    });
+    );
 
     return () => {
       statusSubscription.remove();
       timeSubscription.remove();
     };
-  }, [isHls, isLive, params.continueKey, params.episodeId, params.kind, params.posterUrl, params.resumeSeconds, params.seriesId, params.seriesTitle, player, reloadSource, reportProgress, source, title]);
+  }, [
+    engine,
+    isHls,
+    isLive,
+    params.continueKey,
+    params.episodeId,
+    params.kind,
+    params.posterUrl,
+    params.resumeSeconds,
+    params.seriesId,
+    params.seriesTitle,
+    player,
+    reloadSource,
+    reportProgress,
+    source,
+    title,
+  ]);
 
-  // عند مغادرة شاشة المشغل: لو المستخدم توقف قبل أن يُكمل الفيلم/الحلقة، اكتب آخر موضع فورًا
-  // (بدل انتظار الفاصل الزمني العادي) حتى لا نفقد آخر بضع ثوانٍ من "متابعة المشاهدة".
-  useEffect(() => () => {
-    if (isLive || !params.continueKey) return;
-    const currentTime = player.currentTime;
-    const duration = player.duration;
-    if (!Number.isFinite(currentTime) || currentTime < 10) return;
-    if (Number.isFinite(duration) && duration > 0 && duration - currentTime <= 20) {
-      void removeContinueWatching(String(params.continueKey));
+  // متابعة VLC: يستقبل الوقت والمدة من onProgress.
+  useEffect(() => {
+    if (engine !== 'vlc' || isLive) return;
+    if (!params.continueKey) return;
+    if (!externalProgress) return;
+
+    const { currentTime, duration } = externalProgress;
+
+    if (!Number.isFinite(currentTime) || currentTime < 0) {
       return;
     }
+
+    latestProgressRef.current = {
+      currentTime,
+      duration:
+        Number.isFinite(duration) && duration > 0
+          ? duration
+          : 0,
+    };
+
+    const now = Date.now();
+
+    if (
+      now - lastReportedAtRef.current <
+      PROGRESS_REPORT_INTERVAL_MS
+    ) {
+      return;
+    }
+
+    lastReportedAtRef.current = now;
+
     reportProgress({
       key: String(params.continueKey),
-      kind: params.kind === 'episode' ? 'episode' : 'movie',
-      refId: params.episodeId ? String(params.episodeId) : String(params.continueKey),
+      kind:
+        params.kind === 'episode'
+          ? 'episode'
+          : 'movie',
+      refId: params.episodeId
+        ? String(params.episodeId)
+        : String(params.continueKey),
       title: String(title ?? ''),
       posterUrl: params.posterUrl,
       videoUrl: source,
       positionSeconds: currentTime,
-      durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : undefined,
+      durationSeconds:
+        Number.isFinite(duration) && duration > 0
+          ? duration
+          : undefined,
       seriesId: params.seriesId,
       seriesTitle: params.seriesTitle,
       episodeId: params.episodeId,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    engine,
+    externalProgress?.currentTime,
+    externalProgress?.duration,
+    isLive,
+    params.continueKey,
+    params.episodeId,
+    params.kind,
+    params.posterUrl,
+    params.seriesId,
+    params.seriesTitle,
+    reportProgress,
+    source,
+    title,
+  ]);
+
+  // تسجيل آخر موضع عند مغادرة المشغل، سواء كان VLC أو Expo.
+  useEffect(() => {
+    return () => {
+      const latest = latestArgsRef.current;
+
+      if (latest.isLive || !latest.params.continueKey) {
+        return;
+      }
+
+      const { currentTime, duration } =
+        latestProgressRef.current;
+
+      if (
+        !Number.isFinite(currentTime) ||
+        currentTime < 10
+      ) {
+        return;
+      }
+
+      const key = String(latest.params.continueKey);
+
+      if (
+        Number.isFinite(duration) &&
+        duration > 0 &&
+        duration - currentTime <= 20
+      ) {
+        void latest.removeContinueWatching(key);
+        return;
+      }
+
+      latest.reportProgress({
+        key,
+        kind:
+          latest.params.kind === 'episode'
+            ? 'episode'
+            : 'movie',
+        refId: latest.params.episodeId
+          ? String(latest.params.episodeId)
+          : key,
+        title: String(latest.title ?? ''),
+        posterUrl: latest.params.posterUrl,
+        videoUrl: latest.source,
+        positionSeconds: currentTime,
+        durationSeconds:
+          Number.isFinite(duration) && duration > 0
+            ? duration
+            : undefined,
+        seriesId: latest.params.seriesId,
+        seriesTitle: latest.params.seriesTitle,
+        episodeId: latest.params.episodeId,
+      });
+    };
   }, []);
 }
 
