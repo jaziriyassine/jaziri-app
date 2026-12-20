@@ -32,7 +32,6 @@ export type VlcFallbackPlayerProps = {
   source: string;
   title?: string;
   onExit: () => boolean | void;
-  onGiveUp?: () => void;
   headers?: Record<string, string>;
   isLive: boolean;
   autoRestartEnabled: boolean;
@@ -51,8 +50,8 @@ type VlcLoadEvent = {
   duration?: number;
 };
 
-const STALL_CHECK_INTERVAL_MS = 1500;
-const STALL_TIMEOUT_MS = 15000;
+const STALL_CHECK_INTERVAL_MS = 2000;
+const STALL_TIMEOUT_MS = 18000;
 const INITIAL_LOAD_TIMEOUT_MS = 35000;
 
 const RETRY_BASE_DELAY_MS = 2000;
@@ -69,9 +68,8 @@ function toSeconds(value: unknown): number {
     return 0;
   }
 
-  return numberValue > 10000
-    ? numberValue / 1000
-    : numberValue;
+  // أحداث VLC في هذه المكتبة تصل بوحدة milliseconds.
+  return numberValue / 1000;
 }
 
 function formatTime(seconds: number): string {
@@ -149,7 +147,6 @@ export function VlcFallbackPlayer({
   );
 
   const resumeAppliedRef = useRef(false);
-  const pendingSeekRef = useRef<number | null>(null);
 
   const retryTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -218,6 +215,10 @@ export function VlcFallbackPlayer({
     []
   );
 
+  /**
+   * يعيد تشغيل VLC دون حد أقصى لعدد المحاولات.
+   * عند توفر دالة تحديث المصدر، نحاول جلب رابط جديد قبل إعادة التشغيل.
+   */
   const scheduleReconnect = useCallback(
     (reason: string) => {
       if (
@@ -229,7 +230,6 @@ export function VlcFallbackPlayer({
         return;
       }
 
-      // احترام إعداد إعادة التشغيل التلقائي للقنوات.
       if (isLive && !autoRestartEnabled) {
         setIsBuffering(false);
         setConnectionMessage(
@@ -257,7 +257,7 @@ export function VlcFallbackPlayer({
 
       const delay = Math.min(
         RETRY_BASE_DELAY_MS *
-          Math.pow(1.6, Math.max(0, retryCountRef.current - 1)),
+          Math.pow(1.6, retryCountRef.current - 1),
         RETRY_MAX_DELAY_MS
       );
 
@@ -288,7 +288,13 @@ export function VlcFallbackPlayer({
           setActiveSource(nextSource.trim());
         }
 
-        // إعادة إنشاء VLC حتى إن لم يتغير الرابط.
+        // تجهيز دورة مراقبة جديدة قبل إعادة إنشاء مشغل VLC.
+        hasStartedRef.current = false;
+        reconnectingRef.current = false;
+        lastProgressAtRef.current = Date.now();
+        lastObservedTimeRef.current = null;
+        resumeAppliedRef.current = false;
+
         setStreamKey((value) => value + 1);
       }, delay);
     },
@@ -341,6 +347,7 @@ export function VlcFallbackPlayer({
         return;
       }
 
+      // لا نستأنف قرب نهاية الفيديو حتى لا نعيد فتحه عند انتهائه.
       if (
         loadedDuration - target <= 20 ||
         target / loadedDuration >= 0.97
@@ -350,7 +357,6 @@ export function VlcFallbackPlayer({
       }
 
       resumeAppliedRef.current = true;
-      pendingSeekRef.current = target;
 
       currentTimeRef.current = target;
       durationRef.current = loadedDuration;
@@ -364,18 +370,17 @@ export function VlcFallbackPlayer({
     [isLive, notifyProgress]
   );
 
-  const retryManually = useCallback(() => {
+  const retryManually = useCallback(async () => {
     clearRetryTimer();
 
     retryCountRef.current = 0;
-    reconnectingRef.current = false;
+    reconnectingRef.current = true;
     hasStartedRef.current = false;
 
     lastProgressAtRef.current = Date.now();
     lastObservedTimeRef.current = null;
 
     resumeAppliedRef.current = false;
-    pendingSeekRef.current = null;
 
     if (!isLive && currentTimeRef.current > 0) {
       resumeTargetRef.current = currentTimeRef.current;
@@ -386,6 +391,27 @@ export function VlcFallbackPlayer({
 
     setIsBuffering(true);
     setConnectionMessage('جارٍ إعادة الاتصال...');
+
+    if (refreshCallbackRef.current) {
+      try {
+        const nextSource = await refreshCallbackRef.current();
+
+        if (
+          mountedRef.current &&
+          typeof nextSource === 'string' &&
+          nextSource.trim()
+        ) {
+          setActiveSource(nextSource.trim());
+        }
+      } catch {
+        // نستمر باستخدام آخر رابط متاح.
+      }
+    }
+
+    if (!mountedRef.current) return;
+
+    reconnectingRef.current = false;
+    lastProgressAtRef.current = Date.now();
 
     setStreamKey((value) => value + 1);
     showControls();
@@ -410,9 +436,8 @@ export function VlcFallbackPlayer({
         Math.min(durationRef.current, target)
       );
 
-      pendingSeekRef.current = safeTarget;
-      resumeTargetRef.current = safeTarget;
       currentTimeRef.current = safeTarget;
+      resumeTargetRef.current = safeTarget;
 
       setCurrentTime(safeTarget);
       setSeekPosition(safeTarget / durationRef.current);
@@ -462,7 +487,7 @@ export function VlcFallbackPlayer({
     showControls,
   ]);
 
-  // أزرار الريموت.
+  // استقبال أزرار الوسائط من InputManager.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
       if (isLive) return;
@@ -497,7 +522,7 @@ export function VlcFallbackPlayer({
     stopPlayback,
   ]);
 
-  // مراقبة توقف تقدم الفيديو.
+  // مراقبة توقف تقدم الفيديو ومحاولة استعادته.
   useEffect(() => {
     const interval = setInterval(() => {
       if (
@@ -532,7 +557,7 @@ export function VlcFallbackPlayer({
     streamKey,
   ]);
 
-  // تغيير المصدر من الشاشة الأم.
+  // إعادة تهيئة الحالة عند الانتقال إلى مصدر مختلف.
   useEffect(() => {
     clearRetryTimer();
 
@@ -544,9 +569,9 @@ export function VlcFallbackPlayer({
 
     lastProgressAtRef.current = Date.now();
     lastObservedTimeRef.current = null;
+    stableSinceRef.current = 0;
 
     resumeAppliedRef.current = false;
-    pendingSeekRef.current = null;
 
     const initialPosition = isLive
       ? 0
@@ -606,20 +631,20 @@ export function VlcFallbackPlayer({
     clearRetryTimer,
   ]);
 
-  // Buffer مختلف للبث المباشر والأفلام.
+  // إعداد Buffer مختلف للبث المباشر والمحتوى المسجل.
   const vlcSource = useMemo(
     () => ({
       uri: activeSource,
       initType: 2 as const,
       initOptions: isLive
         ? [
-            '--network-caching=2500',
-            '--live-caching=2500',
-            '--file-caching=2500',
+            '--network-caching=3000',
+            '--live-caching=3000',
+            '--file-caching=3000',
           ]
         : [
-            '--network-caching=4500',
-            '--file-caching=4500',
+            '--network-caching=5000',
+            '--file-caching=5000',
           ],
     }),
     [activeSource, isLive]
@@ -668,15 +693,6 @@ export function VlcFallbackPlayer({
           }
 
           if (nextTime >= 0) {
-            const pendingTarget = pendingSeekRef.current;
-
-            if (
-              pendingTarget !== null &&
-              Math.abs(nextTime - pendingTarget) <= 3
-            ) {
-              pendingSeekRef.current = null;
-            }
-
             currentTimeRef.current = nextTime;
             setCurrentTime(nextTime);
 
@@ -825,7 +841,7 @@ export function VlcFallbackPlayer({
                   <Feather
                     name={paused ? 'play' : 'pause'}
                     size={25}
-                    color={colors.primaryForeground}
+                    color="#FFFFFF"
                   />
                 </Pressable>
 
@@ -889,7 +905,7 @@ export function VlcFallbackPlayer({
       {isBuffering ? (
         <Pressable
           style={styles.retryOverlayButton}
-          onPress={retryManually}
+          onPress={() => void retryManually()}
           focusable
           accessibilityRole="button"
           accessibilityLabel="إعادة الاتصال الآن"
