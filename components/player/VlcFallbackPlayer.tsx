@@ -21,6 +21,11 @@ export type VlcFallbackPlayerProps = {
   headers?: Record<string, string>;
   isLive: boolean;
   autoRestartEnabled: boolean;
+  initialPositionSeconds?: number;
+  onProgressChange?: (progress: {
+    currentTime: number;
+    duration: number;
+  }) => void;
 };
 
 type VlcProgressEvent = {
@@ -68,6 +73,8 @@ export function VlcFallbackPlayer({
   headers,
   isLive,
   autoRestartEnabled,
+  initialPositionSeconds = 0,
+  onProgressChange,
 }: VlcFallbackPlayerProps) {
   const colors = useColors();
 
@@ -78,8 +85,6 @@ export function VlcFallbackPlayer({
   );
 
   const [streamKey, setStreamKey] = useState(0);
-
-  // حالة التحكم في VLC.
   const [paused, setPaused] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -93,6 +98,9 @@ export function VlcFallbackPlayer({
   const reconnectingRef = useRef(false);
   const stableSinceRef = useRef(Date.now());
   const mountedRef = useRef(true);
+
+  const resumeAppliedRef = useRef(false);
+  const seekCommandRef = useRef(false);
 
   const controlsTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -120,31 +128,12 @@ export function VlcFallbackPlayer({
       clearTimeout(controlsTimerRef.current);
     }
 
-    if (!pausedRef.current && !errored) {
+    if (!pausedRef.current) {
       controlsTimerRef.current = setTimeout(() => {
         setControlsVisible(false);
       }, CONTROLS_HIDE_DELAY_MS);
     }
-  }, [errored]);
-
-  const hideControls = useCallback(() => {
-    if (controlsTimerRef.current) {
-      clearTimeout(controlsTimerRef.current);
-      controlsTimerRef.current = null;
-    }
-
-    setControlsVisible(false);
   }, []);
-
-  useEffect(() => {
-    showControls();
-
-    return () => {
-      if (controlsTimerRef.current) {
-        clearTimeout(controlsTimerRef.current);
-      }
-    };
-  }, [showControls, source]);
 
   const leavePlayer = useCallback(() => {
     if (controlsTimerRef.current) {
@@ -160,7 +149,7 @@ export function VlcFallbackPlayer({
     if (!mountedRef.current) return;
 
     if (!isLive || !autoRestartEnabled) {
-      setErrorMessage('انقطع بث القناة. اضغط إعادة المحاولة.');
+      setErrorMessage('انقطع البث. اضغط إعادة المحاولة.');
       setErrored(true);
       setIsBuffering(false);
       return;
@@ -185,7 +174,6 @@ export function VlcFallbackPlayer({
     setErrored(false);
     setIsBuffering(true);
 
-    // إعادة إنشاء VLCPlayer بالمصدر نفسه.
     setStreamKey((current) => current + 1);
   }, [isLive, autoRestartEnabled, onGiveUp]);
 
@@ -209,6 +197,7 @@ export function VlcFallbackPlayer({
     lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
+    resumeAppliedRef.current = false;
 
     setErrored(false);
     setIsBuffering(true);
@@ -216,6 +205,9 @@ export function VlcFallbackPlayer({
     setCurrentTime(0);
     setDuration(0);
     setSeekPosition(0);
+
+    currentTimeRef.current = 0;
+    durationRef.current = 0;
 
     setStreamKey((current) => current + 1);
     showControls();
@@ -238,6 +230,7 @@ export function VlcFallbackPlayer({
 
     const fraction = safeTarget / durationRef.current;
 
+    seekCommandRef.current = true;
     setSeekPosition(fraction);
     setCurrentTime(safeTarget);
     currentTimeRef.current = safeTarget;
@@ -259,38 +252,34 @@ export function VlcFallbackPlayer({
     showControls();
   }, [errored, isLive, seekToSeconds, showControls]);
 
-  // ربط أزرار الريموت مباشرة بمشغل VLC.
+  // استقبال أزرار الريموت.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
       if (action === 'play' && !isLive && !errored) {
         setPaused(false);
         showControls();
-        return;
-      }
-
-      if (action === 'pause' && !isLive && !errored) {
+      } else if (
+        action === 'pause' &&
+        !isLive &&
+        !errored
+      ) {
         setPaused(true);
         showControls();
-        return;
-      }
-
-      if (action === 'play_pause' && !isLive && !errored) {
+      } else if (
+        action === 'play_pause' &&
+        !isLive &&
+        !errored
+      ) {
         setPaused((previous) => !previous);
         showControls();
-        return;
-      }
-
-      if (action === 'stop' && !isLive) {
+      } else if (action === 'stop' && !isLive) {
         stopPlayback();
-        return;
-      }
-
-      if (action === 'rewind' && !isLive) {
+      } else if (action === 'rewind' && !isLive) {
         seekBy(-SEEK_STEP_SECONDS);
-        return;
-      }
-
-      if (action === 'fast_forward' && !isLive) {
+      } else if (
+        action === 'fast_forward' &&
+        !isLive
+      ) {
         seekBy(SEEK_STEP_SECONDS);
       }
     });
@@ -302,13 +291,12 @@ export function VlcFallbackPlayer({
     stopPlayback,
   ]);
 
-  // السماح لمشغل VLC الجديد باستقبال الأحداث.
   useEffect(() => {
     reconnectingRef.current = false;
     lastProgressAtRef.current = Date.now();
   }, [streamKey]);
 
-  // مراقبة توقف البث، بما في ذلك التعليق قبل أول تشغيل.
+  // مراقبة توقف البث المباشر.
   useEffect(() => {
     if (!isLive || !autoRestartEnabled || errored) {
       return;
@@ -317,8 +305,7 @@ export function VlcFallbackPlayer({
     const interval = setInterval(() => {
       if (
         !mountedRef.current ||
-        reconnectingRef.current ||
-        errored
+        reconnectingRef.current
       ) {
         return;
       }
@@ -347,7 +334,7 @@ export function VlcFallbackPlayer({
     reconnectImmediately,
   ]);
 
-  // تنظيف حالة المحاولات عند تغيير القناة.
+  // إعادة تهيئة حالة المصدر عند تغيير القناة أو الفيديو.
   useEffect(() => {
     retriesRef.current = 0;
     reconnectingRef.current = false;
@@ -355,6 +342,8 @@ export function VlcFallbackPlayer({
     lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
+    resumeAppliedRef.current = false;
+    seekCommandRef.current = false;
 
     setErrored(false);
     setIsBuffering(true);
@@ -363,12 +352,18 @@ export function VlcFallbackPlayer({
     setDuration(0);
     setSeekPosition(0);
     setControlsVisible(true);
-  }, [source]);
 
-  // إعادة تعيين حالة الاستقرار بعد مدة تشغيل مستقرة.
+    currentTimeRef.current = 0;
+    durationRef.current = 0;
+
+    onProgressChange?.({
+      currentTime: 0,
+      duration: 0,
+    });
+  }, [source, onProgressChange]);
+
+  // إعادة تعيين عداد المحاولات بعد تشغيل مستقر.
   useEffect(() => {
-    if (!hasPlayedRef.current) return;
-
     const interval = setInterval(() => {
       if (
         hasPlayedRef.current &&
@@ -425,38 +420,72 @@ export function VlcFallbackPlayer({
           onLoad={(event: VlcProgressEvent) => {
             lastProgressAtRef.current = Date.now();
 
+            const loadedDuration = Number(event?.duration);
+
             if (
-              typeof event?.duration === 'number' &&
-              Number.isFinite(event.duration) &&
-              event.duration > 0
+              Number.isFinite(loadedDuration) &&
+              loadedDuration > 0
             ) {
-              setDuration(event.duration);
-              durationRef.current = event.duration;
+              setDuration(loadedDuration);
+              durationRef.current = loadedDuration;
+
+              // استئناف المشاهدة مرة واحدة عند تحميل الفيديو.
+              if (
+                !isLive &&
+                !resumeAppliedRef.current &&
+                initialPositionSeconds > 0
+              ) {
+                const resumeTime = Math.min(
+                  initialPositionSeconds,
+                  loadedDuration
+                );
+
+                const resumeFraction =
+                  resumeTime / loadedDuration;
+
+                seekCommandRef.current = true;
+                setSeekPosition(resumeFraction);
+                setCurrentTime(resumeTime);
+                currentTimeRef.current = resumeTime;
+              }
+
+              resumeAppliedRef.current = true;
             }
 
             setIsBuffering(false);
           }}
           onProgress={(event: VlcProgressEvent) => {
-            const nextTime = event?.currentTime;
+            const nextTime = Number(event?.currentTime);
 
             if (
-              typeof nextTime !== 'number' ||
-              !Number.isFinite(nextTime)
+              !Number.isFinite(nextTime) ||
+              nextTime < 0
             ) {
               return;
             }
 
+            const nextDuration = Number(event?.duration);
+
             if (
-              typeof event.duration === 'number' &&
-              Number.isFinite(event.duration) &&
-              event.duration > 0
+              Number.isFinite(nextDuration) &&
+              nextDuration > 0
             ) {
-              setDuration(event.duration);
-              durationRef.current = event.duration;
+              setDuration(nextDuration);
+              durationRef.current = nextDuration;
             }
 
             setCurrentTime(nextTime);
             currentTimeRef.current = nextTime;
+
+            // تمرير تقدم VLC إلى PlayerScreen ثم usePlayerProgress.
+            onProgressChange?.({
+              currentTime: nextTime,
+              duration:
+                Number.isFinite(nextDuration) &&
+                nextDuration > 0
+                  ? nextDuration
+                  : durationRef.current,
+            });
 
             if (
               lastCurrentTimeRef.current === null ||
@@ -478,6 +507,15 @@ export function VlcFallbackPlayer({
               ) {
                 retriesRef.current = 0;
                 stableSinceRef.current = Date.now();
+              }
+            }
+
+            // لا نترك أمر seek عالقاً بعد وصول الموضع الجديد.
+            if (seekCommandRef.current) {
+              const expected = currentTimeRef.current;
+
+              if (Math.abs(nextTime - expected) < 2) {
+                seekCommandRef.current = false;
               }
             }
           }}
@@ -600,7 +638,9 @@ export function VlcFallbackPlayer({
                 <Pressable
                   focusable
                   accessibilityRole="button"
-                  accessibilityLabel={paused ? 'تشغيل' : 'إيقاف مؤقت'}
+                  accessibilityLabel={
+                    paused ? 'تشغيل' : 'إيقاف مؤقت'
+                  }
                   onPress={togglePlayPause}
                   style={[
                     styles.controlButton,
