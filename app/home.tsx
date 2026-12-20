@@ -1,3 +1,4 @@
+
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
@@ -174,11 +175,7 @@ export default function HomeScreen() {
     });
   };
 
-  if (
-    booting ||
-    (loading &&
-      channels.length === 0)
-  ) {
+  if (booting || (loading && channels.length === 0)) {
     return (
       <View
         style={[
@@ -395,9 +392,14 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          {/* MOBILE NAVIGATION */}
+          {/* MOBILE QUICK NAVIGATION */}
           {!isTVLayout ? (
-            <View style={styles.quickGrid}>
+            <ScrollView
+              horizontal
+              inverted
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.quickRail}
+            >
               {QUICK_ITEMS.map((item) => (
                 <QuickCard
                   key={item.route}
@@ -405,18 +407,8 @@ export default function HomeScreen() {
                   onPress={() => openNavigation(item.route)}
                 />
               ))}
-            </View>
-          ) : (
-            <View style={styles.quickRow}>
-              {QUICK_ITEMS.map((item) => (
-                <QuickCard
-                  key={item.route}
-                  item={item}
-                  onPress={() => openNavigation(item.route)}
-                />
-              ))}
-            </View>
-          )}
+            </ScrollView>
+          ) : null}
 
           {/* ERROR */}
           {lastError ? (
@@ -917,6 +909,8 @@ function SectionHeader({
   );
 }
 
+/* STYLES */
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -929,8 +923,8 @@ const styles = StyleSheet.create({
   },
 
   scrollContent: {
-    paddingHorizontal: 20,
-    gap: 22,
+    paddingHorizontal: 18,
+    gap: 19,
   },
 
   loadingScreen: {
@@ -1001,7 +995,7 @@ const styles = StyleSheet.create({
   /* HEADER */
 
   header: {
-    minHeight: 58,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -1009,7 +1003,7 @@ const styles = StyleSheet.create({
   },
 
   welcome: {
-    gap: 4,
+    gap: 3,
   },
 
   welcomeTitle: {
@@ -1019,16 +1013,16 @@ const styles = StyleSheet.create({
 
   welcomeSubtitle: {
     fontFamily: 'Inter_400Regular',
-    fontSize: 11,
+    fontSize: 10,
   },
 
   headerActions: {
     flexDirection: 'row',
-    gap: 9,
+    gap: 8,
   },
 
   headerButton: {
-    minHeight: 40,
+    minHeight: 39,
     paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
@@ -1045,22 +1039,22 @@ const styles = StyleSheet.create({
   /* HERO */
 
   hero: {
-    height: 245,
-    borderRadius: 21,
+    height: 205,
+    borderRadius: 20,
     overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: '#111827',
   },
 
   heroTV: {
-    height: 275,
-    borderRadius: 23,
+    height: 235,
+    borderRadius: 22,
   },
 
   heroContent: {
-    padding: 23,
+    padding: 19,
     alignItems: 'flex-start',
-    gap: 10,
+    gap: 8,
   },
 
   heroBadge: {
@@ -1090,35 +1084,35 @@ const styles = StyleSheet.create({
   heroTitle: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
-    fontSize: 26,
+    fontSize: 23,
     textAlign: 'left',
   },
 
   heroTitleTV: {
-    fontSize: 35,
+    fontSize: 31,
   },
 
   heroDescription: {
     color: 'rgba(255,255,255,0.78)',
     fontFamily: 'Inter_400Regular',
-    fontSize: 12,
-    lineHeight: 20,
+    fontSize: 11,
+    lineHeight: 18,
     textAlign: 'left',
   },
 
   heroActions: {
     flexDirection: 'row',
-    gap: 9,
-    marginTop: 5,
+    gap: 8,
+    marginTop: 4,
   },
 
   actionButton: {
-    minHeight: 41,
-    paddingHorizontal: 14,
+    minHeight: 39,
+    paddingHorizontal: 12,
     borderRadius: 11,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 7,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.20)',
   },
@@ -1144,26 +1138,19 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
 
-  /* QUICK CARDS */
+  /* QUICK NAVIGATION */
 
-  quickGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-
-  quickRow: {
-    flexDirection: 'row',
-    gap: 12,
+  quickRail: {
+    gap: 9,
+    paddingVertical: 3,
   },
 
   quickCard: {
-    flex: 1,
-    minWidth: 130,
-    minHeight: 73,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 15,
+    width: 180,
+    minHeight: 61,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    borderRadius: 14,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1171,16 +1158,16 @@ const styles = StyleSheet.create({
   },
 
   quickIcon: {
-    width: 39,
-    height: 39,
-    borderRadius: 12,
+    width: 36,
+    height: 36,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
   },
 
   quickText: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
 
   quickTitle: {
@@ -1196,7 +1183,7 @@ const styles = StyleSheet.create({
   /* SECTIONS */
 
   section: {
-    gap: 13,
+    gap: 11,
   },
 
   sectionHeader: {
@@ -1207,7 +1194,7 @@ const styles = StyleSheet.create({
   },
 
   sectionHeading: {
-    gap: 4,
+    gap: 3,
   },
 
   sectionTitle: {
@@ -1236,7 +1223,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
   },
 
-  /* CONTINUE */
+  /* CONTINUE WATCHING */
 
   continueList: {
     gap: 10,
@@ -1244,20 +1231,20 @@ const styles = StyleSheet.create({
   },
 
   continueCard: {
-    width: 230,
-    minHeight: 82,
-    borderRadius: 14,
+    width: 215,
+    minHeight: 76,
+    borderRadius: 13,
     borderWidth: 1,
     padding: 7,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 9,
   },
 
   continuePoster: {
-    width: 92,
-    height: 65,
-    borderRadius: 9,
+    width: 86,
+    height: 61,
+    borderRadius: 8,
     overflow: 'hidden',
     backgroundColor: '#1E293B',
   },
@@ -1316,7 +1303,7 @@ const styles = StyleSheet.create({
   },
 
   channelItem: {
-    width: 155,
+    width: 145,
   },
 
   emptyBox: {
