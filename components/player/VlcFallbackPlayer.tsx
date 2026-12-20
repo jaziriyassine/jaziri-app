@@ -1,5 +1,11 @@
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+
 import {
   ActivityIndicator,
   Pressable,
@@ -7,9 +13,11 @@ import {
   Text,
   View,
 } from 'react-native';
+
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { VLCPlayer } from 'react-native-vlc-media-player';
+
 import { useColors } from '@/hooks/useColors';
 import { InputManager } from '@/utils/tv/InputManager';
 
@@ -39,9 +47,13 @@ type VlcLoadEvent = {
 };
 
 const VLC_STALL_CHECK_MS = 1000;
-const VLC_STALL_THRESHOLD_MS = 8000;
-const VLC_INITIAL_BUFFER_TIMEOUT_MS = 20000;
-const VLC_MAX_IMMEDIATE_RETRIES = 4;
+const VLC_STALL_THRESHOLD_MS = 12000;
+const VLC_INITIAL_BUFFER_TIMEOUT_MS = 30000;
+
+const VLC_MAX_RETRIES = 12;
+const VLC_RETRY_BASE_DELAY_MS = 1500;
+const VLC_RETRY_MAX_DELAY_MS = 15000;
+
 const VLC_STABLE_PLAYBACK_MS = 60000;
 
 const SEEK_STEP_SECONDS = 10;
@@ -88,7 +100,6 @@ export function VlcFallbackPlayer({
   onGiveUp,
   headers,
   isLive,
-  autoRestartEnabled,
   initialPositionSeconds = 0,
   onProgressChange,
 }: VlcFallbackPlayerProps) {
@@ -96,29 +107,38 @@ export function VlcFallbackPlayer({
 
   const [isBuffering, setIsBuffering] = useState(true);
   const [errored, setErrored] = useState(false);
+
   const [errorMessage, setErrorMessage] = useState(
     'تعذر تشغيل هذا الرابط.'
   );
 
   const [streamKey, setStreamKey] = useState(0);
   const [paused, setPaused] = useState(false);
+
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [seekPosition, setSeekPosition] = useState(0);
+
   const [controlsVisible, setControlsVisible] = useState(true);
 
   const retriesRef = useRef(0);
+
   const lastProgressAtRef = useRef(Date.now());
   const lastCurrentTimeRef = useRef<number | null>(null);
+
   const hasPlayedRef = useRef(false);
   const reconnectingRef = useRef(false);
   const stableSinceRef = useRef(Date.now());
+
   const mountedRef = useRef(true);
 
   const resumeAppliedRef = useRef(false);
   const pendingSeekTargetRef = useRef<number | null>(null);
 
   const controlsTimerRef =
+    useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const retryTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentTimeRef = useRef(0);
@@ -144,6 +164,13 @@ export function VlcFallbackPlayer({
     }
   }, []);
 
+  const clearRetryTimer = useCallback(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
   const showControls = useCallback(() => {
     setControlsVisible(true);
     clearControlsTimer();
@@ -157,60 +184,89 @@ export function VlcFallbackPlayer({
 
   const leavePlayer = useCallback(() => {
     clearControlsTimer();
+    clearRetryTimer();
 
-    // onExit يرجع true إذا عالجت الشاشة الخروج بنفسها.
-    // إذا رجع false أو undefined نتولى الرجوع مرة واحدة فقط.
     const handled = onExit();
 
     if (handled !== true) {
       router.back();
     }
-  }, [clearControlsTimer, onExit]);
+  }, [
+    clearControlsTimer,
+    clearRetryTimer,
+    onExit,
+  ]);
 
+  // إعادة طلب المصدر من VLC نفسه.
+  // يعمل للقنوات والأفلام والمسلسلات.
   const reconnectImmediately = useCallback(() => {
-    if (!mountedRef.current) return;
-
-    if (!isLive || !autoRestartEnabled) {
-      setErrorMessage('انقطع البث. اضغط إعادة المحاولة.');
-      setErrored(true);
-      setIsBuffering(false);
+    if (
+      !mountedRef.current ||
+      reconnectingRef.current ||
+      pausedRef.current
+    ) {
       return;
     }
 
-    if (reconnectingRef.current) return;
+    clearRetryTimer();
 
     retriesRef.current += 1;
 
-    if (retriesRef.current > VLC_MAX_IMMEDIATE_RETRIES) {
-      reconnectingRef.current = true;
+    if (retriesRef.current > VLC_MAX_RETRIES) {
       setIsBuffering(false);
-      onGiveUp();
+      setErrorMessage(
+        'تعذر الاتصال بعد عدة محاولات. تحقق من الإنترنت أو الرابط ثم أعد المحاولة.'
+      );
+      setErrored(true);
+      reconnectingRef.current = false;
       return;
     }
 
     reconnectingRef.current = true;
-    lastProgressAtRef.current = Date.now();
-    lastCurrentTimeRef.current = null;
     hasPlayedRef.current = false;
+    lastCurrentTimeRef.current = null;
+    lastProgressAtRef.current = Date.now();
 
     setErrored(false);
     setIsBuffering(true);
 
-    setStreamKey((current) => current + 1);
-  }, [isLive, autoRestartEnabled, onGiveUp]);
+    const delay = Math.min(
+      VLC_RETRY_BASE_DELAY_MS *
+        Math.pow(2, retriesRef.current - 1),
+      VLC_RETRY_MAX_DELAY_MS
+    );
+
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+
+      if (!mountedRef.current) {
+        return;
+      }
+
+      // تغيير المفتاح يعيد إنشاء VLCPlayer
+      // ويجبره على طلب المصدر من جديد.
+      setStreamKey((current) => current + 1);
+    }, delay);
+  }, [clearRetryTimer]);
 
   const handleError = useCallback(() => {
     reconnectImmediately();
   }, [reconnectImmediately]);
 
   const handleEnded = useCallback(() => {
+    // نهاية الفيلم أو الحلقة طبيعية.
     if (!isLive) {
       leavePlayer();
       return;
     }
 
+    // القنوات المباشرة قد تنهي البث مؤقتاً.
     reconnectImmediately();
-  }, [isLive, leavePlayer, reconnectImmediately]);
+  }, [
+    isLive,
+    leavePlayer,
+    reconnectImmediately,
+  ]);
 
   const applyResumePosition = useCallback(
     (durationSeconds: number) => {
@@ -230,7 +286,6 @@ export function VlcFallbackPlayer({
         Math.min(initialPositionSeconds, durationSeconds)
       );
 
-      // لا نستأنف من آخر ثانية إذا كان العنصر انتهى تقريباً.
       if (
         durationSeconds - resumeTime <= 20 ||
         resumeTime / durationSeconds >= 0.92
@@ -257,11 +312,16 @@ export function VlcFallbackPlayer({
     [initialPositionSeconds, isLive]
   );
 
+  // إعادة المحاولة اليدوية.
   const retryManually = useCallback(() => {
+    clearRetryTimer();
+
     retriesRef.current = 0;
     reconnectingRef.current = false;
+
     hasPlayedRef.current = false;
     lastCurrentTimeRef.current = null;
+
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
 
@@ -271,6 +331,7 @@ export function VlcFallbackPlayer({
     setErrored(false);
     setIsBuffering(true);
     setPaused(false);
+
     setCurrentTime(0);
     setDuration(0);
     setSeekPosition(0);
@@ -280,8 +341,9 @@ export function VlcFallbackPlayer({
     pausedRef.current = false;
 
     setStreamKey((current) => current + 1);
+
     showControls();
-  }, [showControls]);
+  }, [clearRetryTimer, showControls]);
 
   const seekToSeconds = useCallback(
     (target: number) => {
@@ -305,6 +367,7 @@ export function VlcFallbackPlayer({
 
       setSeekPosition(fraction);
       setCurrentTime(safeTarget);
+
       currentTimeRef.current = safeTarget;
 
       showControls();
@@ -334,9 +397,14 @@ export function VlcFallbackPlayer({
     setPaused(true);
     seekToSeconds(0);
     showControls();
-  }, [errored, isLive, seekToSeconds, showControls]);
+  }, [
+    errored,
+    isLive,
+    seekToSeconds,
+    showControls,
+  ]);
 
-  // تحكم VLC المباشر بأزرار الوسائط.
+  // أزرار الوسائط في الريموت.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
       if (isLive || errored) return;
@@ -366,21 +434,23 @@ export function VlcFallbackPlayer({
     stopPlayback,
   ]);
 
+  // تهيئة حالة VLC بعد إعادة إنشاء المشغل.
   useEffect(() => {
     reconnectingRef.current = false;
     lastProgressAtRef.current = Date.now();
   }, [streamKey]);
 
-  // مراقبة توقف القنوات المباشرة.
+  // مراقبة توقف VLC للقنوات والأفلام والمسلسلات.
   useEffect(() => {
-    if (!isLive || !autoRestartEnabled || errored) {
+    if (errored) {
       return;
     }
 
     const interval = setInterval(() => {
       if (
         !mountedRef.current ||
-        reconnectingRef.current
+        reconnectingRef.current ||
+        pausedRef.current
       ) {
         return;
       }
@@ -388,13 +458,16 @@ export function VlcFallbackPlayer({
       const elapsed =
         Date.now() - lastProgressAtRef.current;
 
+      // لم يبدأ الفيديو أو البث بعد.
       if (!hasPlayedRef.current) {
         if (elapsed >= VLC_INITIAL_BUFFER_TIMEOUT_MS) {
           reconnectImmediately();
         }
+
         return;
       }
 
+      // VLC لا يرسل تقدماً جديداً.
       if (elapsed >= VLC_STALL_THRESHOLD_MS) {
         reconnectImmediately();
       }
@@ -402,19 +475,21 @@ export function VlcFallbackPlayer({
 
     return () => clearInterval(interval);
   }, [
-    isLive,
-    autoRestartEnabled,
     errored,
     streamKey,
     reconnectImmediately,
   ]);
 
-  // تهيئة الحالة عند تغيير رابط المصدر.
+  // إعادة تهيئة عند تغيير الرابط.
   useEffect(() => {
+    clearRetryTimer();
+
     retriesRef.current = 0;
     reconnectingRef.current = false;
+
     hasPlayedRef.current = false;
     lastCurrentTimeRef.current = null;
+
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
 
@@ -424,9 +499,11 @@ export function VlcFallbackPlayer({
     setErrored(false);
     setIsBuffering(true);
     setPaused(false);
+
     setCurrentTime(0);
     setDuration(0);
     setSeekPosition(0);
+
     setControlsVisible(true);
 
     currentTimeRef.current = 0;
@@ -437,13 +514,18 @@ export function VlcFallbackPlayer({
       currentTime: 0,
       duration: 0,
     });
-  }, [source, onProgressChange]);
+  }, [
+    source,
+    clearRetryTimer,
+    onProgressChange,
+  ]);
 
-  // تصفير عداد المحاولات بعد تشغيل مستقر.
+  // تصفير المحاولات بعد تشغيل مستقر.
   useEffect(() => {
     const interval = setInterval(() => {
       if (
         hasPlayedRef.current &&
+        !reconnectingRef.current &&
         Date.now() - stableSinceRef.current >=
           VLC_STABLE_PLAYBACK_MS
       ) {
@@ -455,18 +537,27 @@ export function VlcFallbackPlayer({
     return () => clearInterval(interval);
   }, [streamKey]);
 
+  // تنظيف المؤقتات عند مغادرة المشغل.
   useEffect(() => {
     mountedRef.current = true;
 
     return () => {
       mountedRef.current = false;
+
       clearControlsTimer();
+      clearRetryTimer();
     };
-  }, [clearControlsTimer]);
+  }, [
+    clearControlsTimer,
+    clearRetryTimer,
+  ]);
 
   const progress =
     duration > 0
-      ? Math.max(0, Math.min(1, currentTime / duration))
+      ? Math.max(
+          0,
+          Math.min(1, currentTime / duration)
+        )
       : 0;
 
   return (
@@ -510,7 +601,9 @@ export function VlcFallbackPlayer({
             const nextTime =
               millisecondsToSeconds(event?.currentTime);
 
-            if (!Number.isFinite(nextTime)) return;
+            if (!Number.isFinite(nextTime)) {
+              return;
+            }
 
             const nextDuration =
               millisecondsToSeconds(event?.duration);
@@ -519,7 +612,6 @@ export function VlcFallbackPlayer({
               setDuration(nextDuration);
               durationRef.current = nextDuration;
 
-              // بعض الروابط لا ترسل مدة الفيديو في onLoad.
               applyResumePosition(nextDuration);
             }
 
@@ -528,12 +620,13 @@ export function VlcFallbackPlayer({
                 ? nextDuration
                 : durationRef.current;
 
-            // إذا كان هناك أمر seek، ننتظر وصول VLC للموضع المطلوب.
             const pendingTarget =
               pendingSeekTargetRef.current;
 
             if (pendingTarget !== null) {
-              if (Math.abs(nextTime - pendingTarget) <= 3) {
+              if (
+                Math.abs(nextTime - pendingTarget) <= 3
+              ) {
                 pendingSeekTargetRef.current = null;
               }
             }
@@ -553,6 +646,7 @@ export function VlcFallbackPlayer({
               ) > 0.25
             ) {
               lastCurrentTimeRef.current = nextTime;
+
               lastProgressAtRef.current = Date.now();
 
               hasPlayedRef.current = true;
@@ -570,17 +664,18 @@ export function VlcFallbackPlayer({
             }
           }}
           onBuffering={() => {
-            lastProgressAtRef.current = Date.now();
             setIsBuffering(true);
           }}
           onPlaying={() => {
             hasPlayedRef.current = true;
             reconnectingRef.current = false;
+
             lastProgressAtRef.current = Date.now();
             stableSinceRef.current = Date.now();
 
             setPaused(false);
             pausedRef.current = false;
+
             setIsBuffering(false);
           }}
           onPaused={() => {
@@ -615,6 +710,7 @@ export function VlcFallbackPlayer({
               size={16}
               color={colors.primaryForeground}
             />
+
             <Text
               style={[
                 styles.retryText,
@@ -674,7 +770,9 @@ export function VlcFallbackPlayer({
             ) : null}
 
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>VLC</Text>
+              <Text style={styles.badgeText}>
+                VLC
+              </Text>
             </View>
           </View>
 
@@ -685,7 +783,9 @@ export function VlcFallbackPlayer({
                   focusable
                   accessibilityRole="button"
                   accessibilityLabel="ترجيع 10 ثوانٍ"
-                  onPress={() => seekBy(-SEEK_STEP_SECONDS)}
+                  onPress={() =>
+                    seekBy(-SEEK_STEP_SECONDS)
+                  }
                   style={styles.controlButton}
                 >
                   <Feather
@@ -705,7 +805,9 @@ export function VlcFallbackPlayer({
                   style={[
                     styles.controlButton,
                     styles.mainControlButton,
-                    { backgroundColor: colors.primary },
+                    {
+                      backgroundColor: colors.primary,
+                    },
                   ]}
                 >
                   <Feather
@@ -733,7 +835,9 @@ export function VlcFallbackPlayer({
                   focusable
                   accessibilityRole="button"
                   accessibilityLabel="تقديم 10 ثوانٍ"
-                  onPress={() => seekBy(SEEK_STEP_SECONDS)}
+                  onPress={() =>
+                    seekBy(SEEK_STEP_SECONDS)
+                  }
                   style={styles.controlButton}
                 >
                   <Feather
@@ -780,6 +884,7 @@ const styles = StyleSheet.create({
     flex: 1,
     overflow: 'hidden',
   },
+
   center: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -787,16 +892,19 @@ const styles = StyleSheet.create({
     gap: 14,
     zIndex: 10,
   },
+
   touchSurface: {
     ...StyleSheet.absoluteFillObject,
     zIndex: 1,
   },
+
   errorText: {
     fontFamily: 'Inter_500Medium',
     fontSize: 13,
     textAlign: 'center',
     paddingHorizontal: 30,
   },
+
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -805,10 +913,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
+
   retryText: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
   },
+
   topBar: {
     position: 'absolute',
     top: 12,
@@ -819,6 +929,7 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 5,
   },
+
   iconButton: {
     width: 42,
     height: 42,
@@ -827,6 +938,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+
   title: {
     flex: 1,
     color: '#FFFFFF',
@@ -834,17 +946,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     textAlign: 'right',
   },
+
   badge: {
     borderRadius: 8,
     paddingHorizontal: 9,
     paddingVertical: 5,
     backgroundColor: 'rgba(0,0,0,0.65)',
   },
+
   badgeText: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
     fontSize: 10,
   },
+
   bottomControls: {
     position: 'absolute',
     left: 0,
@@ -854,12 +969,14 @@ const styles = StyleSheet.create({
     gap: 18,
     zIndex: 5,
   },
+
   buttonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 16,
   },
+
   controlButton: {
     width: 48,
     height: 48,
@@ -870,30 +987,36 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.18)',
   },
+
   mainControlButton: {
     width: 58,
     height: 58,
     borderRadius: 20,
     borderWidth: 0,
   },
+
   progressSection: {
     gap: 7,
   },
+
   timeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
+
   timeText: {
     color: '#FFFFFF',
     fontFamily: 'Inter_500Medium',
     fontSize: 11,
   },
+
   progressTrack: {
     height: 5,
     borderRadius: 4,
     backgroundColor: 'rgba(255,255,255,0.28)',
     overflow: 'hidden',
   },
+
   progressFill: {
     height: '100%',
     borderRadius: 4,
