@@ -32,18 +32,12 @@ export type VlcFallbackPlayerProps = {
   source: string;
   title?: string;
   onExit: () => boolean | void;
-
-  // أبقيناها للتوافق مع الاستدعاء القديم.
-  // لن نستعملها للتحويل التلقائي إلى ExoPlayer.
   onGiveUp?: () => void;
-
   headers?: Record<string, string>;
   isLive: boolean;
   autoRestartEnabled: boolean;
   initialPositionSeconds?: number;
   onProgressChange?: (progress: Progress) => void;
-
-  // عند توفرها، تطلب رابطاً جديداً من Firebase / Xtream.
   onRefreshSource?: () => Promise<string | null | undefined>;
 };
 
@@ -75,8 +69,6 @@ function toSeconds(value: unknown): number {
     return 0;
   }
 
-  // بعض إصدارات المكتبة ترسل milliseconds،
-  // والإصدارات الأحدث توثق القيم بالثواني.
   return numberValue > 10000
     ? numberValue / 1000
     : numberValue;
@@ -111,6 +103,7 @@ export function VlcFallbackPlayer({
   title,
   onExit,
   isLive,
+  autoRestartEnabled,
   initialPositionSeconds = 0,
   onProgressChange,
   onRefreshSource,
@@ -127,6 +120,7 @@ export function VlcFallbackPlayer({
   const [currentTime, setCurrentTime] = useState(
     isLive ? 0 : Math.max(0, initialPositionSeconds)
   );
+
   const [duration, setDuration] = useState(0);
   const [seekPosition, setSeekPosition] = useState(0);
 
@@ -138,11 +132,13 @@ export function VlcFallbackPlayer({
   const pausedRef = useRef(false);
   const reconnectingRef = useRef(false);
   const hasStartedRef = useRef(false);
+
   const retryCountRef = useRef(0);
 
   const currentTimeRef = useRef(
     isLive ? 0 : Math.max(0, initialPositionSeconds)
   );
+
   const durationRef = useRef(0);
   const lastProgressAtRef = useRef(Date.now());
   const lastObservedTimeRef = useRef<number | null>(null);
@@ -151,6 +147,7 @@ export function VlcFallbackPlayer({
   const resumeTargetRef = useRef<number>(
     isLive ? 0 : Math.max(0, initialPositionSeconds)
   );
+
   const resumeAppliedRef = useRef(false);
   const pendingSeekRef = useRef<number | null>(null);
 
@@ -232,10 +229,18 @@ export function VlcFallbackPlayer({
         return;
       }
 
+      // احترام إعداد إعادة التشغيل التلقائي للقنوات.
+      if (isLive && !autoRestartEnabled) {
+        setIsBuffering(false);
+        setConnectionMessage(
+          'انقطع البث. يمكنك إعادة الاتصال يدوياً.'
+        );
+        return;
+      }
+
       reconnectingRef.current = true;
       hasStartedRef.current = false;
 
-      // احتفظ بآخر موضع وصل إليه الفيديو قبل إعادة إنشاء VLC.
       if (!isLive && currentTimeRef.current > 0) {
         resumeTargetRef.current = currentTimeRef.current;
       }
@@ -266,13 +271,10 @@ export function VlcFallbackPlayer({
 
         let nextSource: string | null | undefined;
 
-        // اطلب رابطاً جديداً من مصدر البيانات عند توفر callback.
         if (refreshCallbackRef.current) {
           try {
-            nextSource =
-              await refreshCallbackRef.current();
+            nextSource = await refreshCallbackRef.current();
           } catch {
-            // فشل التجديد لا يمنع إعادة طلب الرابط الحالي.
             nextSource = null;
           }
         }
@@ -281,34 +283,38 @@ export function VlcFallbackPlayer({
 
         if (
           typeof nextSource === 'string' &&
-          nextSource.trim() &&
-          nextSource.trim() !== activeSource
+          nextSource.trim()
         ) {
           setActiveSource(nextSource.trim());
         }
 
+        // إعادة إنشاء VLC حتى إن لم يتغير الرابط.
         setStreamKey((value) => value + 1);
       }, delay);
     },
     [
       activeSource,
+      autoRestartEnabled,
       clearRetryTimer,
       isLive,
     ]
   );
 
   const handleError = useCallback(() => {
-    scheduleReconnect('تعذر تشغيل البث، جارٍ إعادة الاتصال...');
+    scheduleReconnect(
+      'تعذر تشغيل البث، جارٍ إعادة الاتصال...'
+    );
   }, [scheduleReconnect]);
 
   const handleEnd = useCallback(() => {
     if (!isLive) {
-      // نهاية الفيلم أو الحلقة طبيعية.
       leavePlayer();
       return;
     }
 
-    scheduleReconnect('انتهى الاتصال بالقناة، جارٍ استعادته...');
+    scheduleReconnect(
+      'انتهى الاتصال بالقناة، جارٍ استعادته...'
+    );
   }, [
     isLive,
     leavePlayer,
@@ -335,7 +341,6 @@ export function VlcFallbackPlayer({
         return;
       }
 
-      // لا نعيد تشغيل فيديو انتهى تقريباً من البداية.
       if (
         loadedDuration - target <= 20 ||
         target / loadedDuration >= 0.97
@@ -457,7 +462,7 @@ export function VlcFallbackPlayer({
     showControls,
   ]);
 
-  // دعم أزرار الريموت.
+  // أزرار الريموت.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
       if (isLive) return;
@@ -492,7 +497,7 @@ export function VlcFallbackPlayer({
     stopPlayback,
   ]);
 
-  // راقب توقف تقدم الفيديو حتى لو لم ترسل VLC حدث خطأ.
+  // مراقبة توقف تقدم الفيديو.
   useEffect(() => {
     const interval = setInterval(() => {
       if (
@@ -507,13 +512,17 @@ export function VlcFallbackPlayer({
 
       if (!hasStartedRef.current) {
         if (elapsed >= INITIAL_LOAD_TIMEOUT_MS) {
-          scheduleReconnect('تأخر بدء الفيديو، جارٍ إعادة المحاولة...');
+          scheduleReconnect(
+            'تأخر بدء الفيديو، جارٍ إعادة المحاولة...'
+          );
         }
         return;
       }
 
       if (elapsed >= STALL_TIMEOUT_MS) {
-        scheduleReconnect('توقف تقدم الفيديو، جارٍ استعادة البث...');
+        scheduleReconnect(
+          'توقف تقدم الفيديو، جارٍ استعادة البث...'
+        );
       }
     }, STALL_CHECK_INTERVAL_MS);
 
@@ -523,7 +532,7 @@ export function VlcFallbackPlayer({
     streamKey,
   ]);
 
-  // عند تغيير المصدر من الشاشة الأم، ابدأ جلسة جديدة.
+  // تغيير المصدر من الشاشة الأم.
   useEffect(() => {
     clearRetryTimer();
 
@@ -566,7 +575,7 @@ export function VlcFallbackPlayer({
     notifyProgress,
   ]);
 
-  // بعد نجاح التشغيل المستقر، ابدأ عداد المحاولات من جديد.
+  // تصفير عداد المحاولات بعد تشغيل مستقر.
   useEffect(() => {
     const interval = setInterval(() => {
       if (
@@ -597,8 +606,7 @@ export function VlcFallbackPlayer({
     clearRetryTimer,
   ]);
 
-  // إعدادات التخزين المؤقت:
-  // البث المباشر يحتاج تأخيراً أقل، والأفلام تحتاج هامشاً أكبر.
+  // Buffer مختلف للبث المباشر والأفلام.
   const vlcSource = useMemo(
     () => ({
       uri: activeSource,
@@ -612,7 +620,6 @@ export function VlcFallbackPlayer({
         : [
             '--network-caching=4500',
             '--file-caching=4500',
-            '--http-reconnect',
           ],
     }),
     [activeSource, isLive]
@@ -720,9 +727,7 @@ export function VlcFallbackPlayer({
           setConnectionMessage('متصل');
         }}
         onPaused={() => {
-          // لا نغيّر حالة pause من حدث VLC؛
-          // مصدر الحالة هو أزرار المستخدم حتى لا تتضارب
-          // أحداث إعادة إنشاء المشغل مع حالة التشغيل.
+          // حالة الإيقاف يتحكم بها المستخدم.
         }}
         onError={handleError}
         onEnd={handleEnd}
@@ -737,9 +742,11 @@ export function VlcFallbackPlayer({
             size="large"
             color={colors.primary}
           />
+
           <Text style={styles.connectionText}>
             {connectionMessage}
           </Text>
+
           {retryCountRef.current > 0 ? (
             <Text style={styles.retryCount}>
               محاولة الاتصال {retryCountRef.current}
@@ -805,7 +812,9 @@ export function VlcFallbackPlayer({
                 <Pressable
                   focusable
                   accessibilityRole="button"
-                  accessibilityLabel={paused ? 'تشغيل' : 'إيقاف مؤقت'}
+                  accessibilityLabel={
+                    paused ? 'تشغيل' : 'إيقاف مؤقت'
+                  }
                   onPress={togglePlayPause}
                   style={[
                     styles.controlButton,
@@ -854,6 +863,7 @@ export function VlcFallbackPlayer({
                   <Text style={styles.timeText}>
                     {formatTime(currentTime)}
                   </Text>
+
                   <Text style={styles.timeText}>
                     {formatTime(duration)}
                   </Text>
@@ -889,6 +899,7 @@ export function VlcFallbackPlayer({
             size={16}
             color="#FFFFFF"
           />
+
           <Text style={styles.retryOverlayText}>
             إعادة الاتصال الآن
           </Text>
