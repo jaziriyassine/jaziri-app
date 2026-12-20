@@ -34,6 +34,10 @@ type VlcProgressEvent = {
   position?: number;
 };
 
+type VlcLoadEvent = {
+  duration?: number;
+};
+
 const VLC_STALL_CHECK_MS = 1000;
 const VLC_STALL_THRESHOLD_MS = 8000;
 const VLC_INITIAL_BUFFER_TIMEOUT_MS = 20000;
@@ -43,8 +47,20 @@ const VLC_STABLE_PLAYBACK_MS = 60000;
 const SEEK_STEP_SECONDS = 10;
 const CONTROLS_HIDE_DELAY_MS = 5000;
 
-function formatTime(seconds: number) {
-  if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+function millisecondsToSeconds(value: unknown): number {
+  const numberValue = Number(value);
+
+  if (!Number.isFinite(numberValue) || numberValue < 0) {
+    return 0;
+  }
+
+  return numberValue / 1000;
+}
+
+function formatTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) {
+    return '00:00';
+  }
 
   const total = Math.floor(seconds);
   const hours = Math.floor(total / 3600);
@@ -100,7 +116,7 @@ export function VlcFallbackPlayer({
   const mountedRef = useRef(true);
 
   const resumeAppliedRef = useRef(false);
-  const seekCommandRef = useRef(false);
+  const pendingSeekTargetRef = useRef<number | null>(null);
 
   const controlsTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -121,29 +137,35 @@ export function VlcFallbackPlayer({
     pausedRef.current = paused;
   }, [paused]);
 
-  const showControls = useCallback(() => {
-    setControlsVisible(true);
-
-    if (controlsTimerRef.current) {
-      clearTimeout(controlsTimerRef.current);
-    }
-
-    if (!pausedRef.current) {
-      controlsTimerRef.current = setTimeout(() => {
-        setControlsVisible(false);
-      }, CONTROLS_HIDE_DELAY_MS);
-    }
-  }, []);
-
-  const leavePlayer = useCallback(() => {
+  const clearControlsTimer = useCallback(() => {
     if (controlsTimerRef.current) {
       clearTimeout(controlsTimerRef.current);
       controlsTimerRef.current = null;
     }
+  }, []);
 
-    onExit();
-    router.back();
-  }, [onExit]);
+  const showControls = useCallback(() => {
+    setControlsVisible(true);
+    clearControlsTimer();
+
+    controlsTimerRef.current = setTimeout(() => {
+      if (!pausedRef.current) {
+        setControlsVisible(false);
+      }
+    }, CONTROLS_HIDE_DELAY_MS);
+  }, [clearControlsTimer]);
+
+  const leavePlayer = useCallback(() => {
+    clearControlsTimer();
+
+    // onExit يرجع true إذا عالجت الشاشة الخروج بنفسها.
+    // إذا رجع false أو undefined نتولى الرجوع مرة واحدة فقط.
+    const handled = onExit();
+
+    if (handled !== true) {
+      router.back();
+    }
+  }, [clearControlsTimer, onExit]);
 
   const reconnectImmediately = useCallback(() => {
     if (!mountedRef.current) return;
@@ -190,6 +212,51 @@ export function VlcFallbackPlayer({
     reconnectImmediately();
   }, [isLive, leavePlayer, reconnectImmediately]);
 
+  const applyResumePosition = useCallback(
+    (durationSeconds: number) => {
+      if (
+        isLive ||
+        resumeAppliedRef.current ||
+        !Number.isFinite(initialPositionSeconds) ||
+        initialPositionSeconds <= 0 ||
+        !Number.isFinite(durationSeconds) ||
+        durationSeconds <= 0
+      ) {
+        return;
+      }
+
+      const resumeTime = Math.max(
+        0,
+        Math.min(initialPositionSeconds, durationSeconds)
+      );
+
+      // لا نستأنف من آخر ثانية إذا كان العنصر انتهى تقريباً.
+      if (
+        durationSeconds - resumeTime <= 20 ||
+        resumeTime / durationSeconds >= 0.92
+      ) {
+        resumeAppliedRef.current = true;
+        return;
+      }
+
+      const fraction = Math.max(
+        0,
+        Math.min(1, resumeTime / durationSeconds)
+      );
+
+      resumeAppliedRef.current = true;
+      pendingSeekTargetRef.current = resumeTime;
+
+      currentTimeRef.current = resumeTime;
+      durationRef.current = durationSeconds;
+
+      setCurrentTime(resumeTime);
+      setDuration(durationSeconds);
+      setSeekPosition(fraction);
+    },
+    [initialPositionSeconds, isLive]
+  );
+
   const retryManually = useCallback(() => {
     retriesRef.current = 0;
     reconnectingRef.current = false;
@@ -197,7 +264,9 @@ export function VlcFallbackPlayer({
     lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
+
     resumeAppliedRef.current = false;
+    pendingSeekTargetRef.current = null;
 
     setErrored(false);
     setIsBuffering(true);
@@ -208,10 +277,49 @@ export function VlcFallbackPlayer({
 
     currentTimeRef.current = 0;
     durationRef.current = 0;
+    pausedRef.current = false;
 
     setStreamKey((current) => current + 1);
     showControls();
   }, [showControls]);
+
+  const seekToSeconds = useCallback(
+    (target: number) => {
+      if (
+        isLive ||
+        durationRef.current <= 0 ||
+        errored ||
+        !Number.isFinite(target)
+      ) {
+        return;
+      }
+
+      const safeTarget = Math.max(
+        0,
+        Math.min(durationRef.current, target)
+      );
+
+      const fraction = safeTarget / durationRef.current;
+
+      pendingSeekTargetRef.current = safeTarget;
+
+      setSeekPosition(fraction);
+      setCurrentTime(safeTarget);
+      currentTimeRef.current = safeTarget;
+
+      showControls();
+    },
+    [errored, isLive, showControls]
+  );
+
+  const seekBy = useCallback(
+    (delta: number) => {
+      if (isLive || errored) return;
+
+      seekToSeconds(currentTimeRef.current + delta);
+    },
+    [errored, isLive, seekToSeconds]
+  );
 
   const togglePlayPause = useCallback(() => {
     if (isLive || errored) return;
@@ -219,30 +327,6 @@ export function VlcFallbackPlayer({
     setPaused((previous) => !previous);
     showControls();
   }, [isLive, errored, showControls]);
-
-  const seekToSeconds = useCallback((target: number) => {
-    if (isLive || durationRef.current <= 0 || errored) return;
-
-    const safeTarget = Math.max(
-      0,
-      Math.min(durationRef.current, target)
-    );
-
-    const fraction = safeTarget / durationRef.current;
-
-    seekCommandRef.current = true;
-    setSeekPosition(fraction);
-    setCurrentTime(safeTarget);
-    currentTimeRef.current = safeTarget;
-
-    showControls();
-  }, [errored, isLive, showControls]);
-
-  const seekBy = useCallback((delta: number) => {
-    if (isLive || errored) return;
-
-    seekToSeconds(currentTimeRef.current + delta);
-  }, [errored, isLive, seekToSeconds]);
 
   const stopPlayback = useCallback(() => {
     if (isLive || errored) return;
@@ -252,34 +336,25 @@ export function VlcFallbackPlayer({
     showControls();
   }, [errored, isLive, seekToSeconds, showControls]);
 
-  // استقبال أزرار الريموت.
+  // تحكم VLC المباشر بأزرار الوسائط.
   useEffect(() => {
     return InputManager.onMediaKey((action) => {
-      if (action === 'play' && !isLive && !errored) {
+      if (isLive || errored) return;
+
+      if (action === 'play') {
         setPaused(false);
         showControls();
-      } else if (
-        action === 'pause' &&
-        !isLive &&
-        !errored
-      ) {
+      } else if (action === 'pause') {
         setPaused(true);
         showControls();
-      } else if (
-        action === 'play_pause' &&
-        !isLive &&
-        !errored
-      ) {
+      } else if (action === 'play_pause') {
         setPaused((previous) => !previous);
         showControls();
-      } else if (action === 'stop' && !isLive) {
+      } else if (action === 'stop') {
         stopPlayback();
-      } else if (action === 'rewind' && !isLive) {
+      } else if (action === 'rewind') {
         seekBy(-SEEK_STEP_SECONDS);
-      } else if (
-        action === 'fast_forward' &&
-        !isLive
-      ) {
+      } else if (action === 'fast_forward') {
         seekBy(SEEK_STEP_SECONDS);
       }
     });
@@ -296,7 +371,7 @@ export function VlcFallbackPlayer({
     lastProgressAtRef.current = Date.now();
   }, [streamKey]);
 
-  // مراقبة توقف البث المباشر.
+  // مراقبة توقف القنوات المباشرة.
   useEffect(() => {
     if (!isLive || !autoRestartEnabled || errored) {
       return;
@@ -334,7 +409,7 @@ export function VlcFallbackPlayer({
     reconnectImmediately,
   ]);
 
-  // إعادة تهيئة حالة المصدر عند تغيير القناة أو الفيديو.
+  // تهيئة الحالة عند تغيير رابط المصدر.
   useEffect(() => {
     retriesRef.current = 0;
     reconnectingRef.current = false;
@@ -342,8 +417,9 @@ export function VlcFallbackPlayer({
     lastCurrentTimeRef.current = null;
     lastProgressAtRef.current = Date.now();
     stableSinceRef.current = Date.now();
+
     resumeAppliedRef.current = false;
-    seekCommandRef.current = false;
+    pendingSeekTargetRef.current = null;
 
     setErrored(false);
     setIsBuffering(true);
@@ -355,6 +431,7 @@ export function VlcFallbackPlayer({
 
     currentTimeRef.current = 0;
     durationRef.current = 0;
+    pausedRef.current = false;
 
     onProgressChange?.({
       currentTime: 0,
@@ -362,7 +439,7 @@ export function VlcFallbackPlayer({
     });
   }, [source, onProgressChange]);
 
-  // إعادة تعيين عداد المحاولات بعد تشغيل مستقر.
+  // تصفير عداد المحاولات بعد تشغيل مستقر.
   useEffect(() => {
     const interval = setInterval(() => {
       if (
@@ -383,12 +460,9 @@ export function VlcFallbackPlayer({
 
     return () => {
       mountedRef.current = false;
-
-      if (controlsTimerRef.current) {
-        clearTimeout(controlsTimerRef.current);
-      }
+      clearControlsTimer();
     };
-  }, []);
+  }, [clearControlsTimer]);
 
   const progress =
     duration > 0
@@ -417,74 +491,59 @@ export function VlcFallbackPlayer({
           paused={paused}
           seek={seekPosition}
           autoAspectRatio
-          onLoad={(event: VlcProgressEvent) => {
+          onLoad={(event: VlcLoadEvent) => {
             lastProgressAtRef.current = Date.now();
 
-            const loadedDuration = Number(event?.duration);
+            const loadedDuration =
+              millisecondsToSeconds(event?.duration);
 
-            if (
-              Number.isFinite(loadedDuration) &&
-              loadedDuration > 0
-            ) {
+            if (loadedDuration > 0) {
               setDuration(loadedDuration);
               durationRef.current = loadedDuration;
 
-              // استئناف المشاهدة مرة واحدة عند تحميل الفيديو.
-              if (
-                !isLive &&
-                !resumeAppliedRef.current &&
-                initialPositionSeconds > 0
-              ) {
-                const resumeTime = Math.min(
-                  initialPositionSeconds,
-                  loadedDuration
-                );
-
-                const resumeFraction =
-                  resumeTime / loadedDuration;
-
-                seekCommandRef.current = true;
-                setSeekPosition(resumeFraction);
-                setCurrentTime(resumeTime);
-                currentTimeRef.current = resumeTime;
-              }
-
-              resumeAppliedRef.current = true;
+              applyResumePosition(loadedDuration);
             }
 
             setIsBuffering(false);
           }}
           onProgress={(event: VlcProgressEvent) => {
-            const nextTime = Number(event?.currentTime);
+            const nextTime =
+              millisecondsToSeconds(event?.currentTime);
 
-            if (
-              !Number.isFinite(nextTime) ||
-              nextTime < 0
-            ) {
-              return;
-            }
+            if (!Number.isFinite(nextTime)) return;
 
-            const nextDuration = Number(event?.duration);
+            const nextDuration =
+              millisecondsToSeconds(event?.duration);
 
-            if (
-              Number.isFinite(nextDuration) &&
-              nextDuration > 0
-            ) {
+            if (nextDuration > 0) {
               setDuration(nextDuration);
               durationRef.current = nextDuration;
+
+              // بعض الروابط لا ترسل مدة الفيديو في onLoad.
+              applyResumePosition(nextDuration);
+            }
+
+            const actualDuration =
+              nextDuration > 0
+                ? nextDuration
+                : durationRef.current;
+
+            // إذا كان هناك أمر seek، ننتظر وصول VLC للموضع المطلوب.
+            const pendingTarget =
+              pendingSeekTargetRef.current;
+
+            if (pendingTarget !== null) {
+              if (Math.abs(nextTime - pendingTarget) <= 3) {
+                pendingSeekTargetRef.current = null;
+              }
             }
 
             setCurrentTime(nextTime);
             currentTimeRef.current = nextTime;
 
-            // تمرير تقدم VLC إلى PlayerScreen ثم usePlayerProgress.
             onProgressChange?.({
               currentTime: nextTime,
-              duration:
-                Number.isFinite(nextDuration) &&
-                nextDuration > 0
-                  ? nextDuration
-                  : durationRef.current,
+              duration: actualDuration,
             });
 
             if (
@@ -509,15 +568,6 @@ export function VlcFallbackPlayer({
                 stableSinceRef.current = Date.now();
               }
             }
-
-            // لا نترك أمر seek عالقاً بعد وصول الموضع الجديد.
-            if (seekCommandRef.current) {
-              const expected = currentTimeRef.current;
-
-              if (Math.abs(nextTime - expected) < 2) {
-                seekCommandRef.current = false;
-              }
-            }
           }}
           onBuffering={() => {
             lastProgressAtRef.current = Date.now();
@@ -528,11 +578,14 @@ export function VlcFallbackPlayer({
             reconnectingRef.current = false;
             lastProgressAtRef.current = Date.now();
             stableSinceRef.current = Date.now();
+
             setPaused(false);
+            pausedRef.current = false;
             setIsBuffering(false);
           }}
           onPaused={() => {
             setPaused(true);
+            pausedRef.current = true;
           }}
           onError={handleError}
           onEnded={handleEnded}
@@ -551,6 +604,7 @@ export function VlcFallbackPlayer({
           <Pressable
             onPress={retryManually}
             focusable
+            accessibilityRole="button"
             style={[
               styles.retryButton,
               { backgroundColor: colors.primary },
@@ -574,7 +628,10 @@ export function VlcFallbackPlayer({
       )}
 
       {isBuffering && !errored ? (
-        <View style={styles.center} pointerEvents="none">
+        <View
+          style={styles.center}
+          pointerEvents="none"
+        >
           <ActivityIndicator
             size="large"
             color={colors.primary}
@@ -608,7 +665,10 @@ export function VlcFallbackPlayer({
             </Pressable>
 
             {title ? (
-              <Text numberOfLines={1} style={styles.title}>
+              <Text
+                numberOfLines={1}
+                style={styles.title}
+              >
                 {title}
               </Text>
             ) : null}
@@ -689,6 +749,7 @@ export function VlcFallbackPlayer({
                   <Text style={styles.timeText}>
                     {formatTime(currentTime)}
                   </Text>
+
                   <Text style={styles.timeText}>
                     {formatTime(duration)}
                   </Text>
