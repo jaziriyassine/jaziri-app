@@ -89,6 +89,7 @@ export default function MovieDetailScreen() {
         title: movie.title,
         url: movie.videoUrl ?? '',
         kind: 'movie',
+        movieId: movie.id,
         continueKey: movie.id,
         posterUrl: movie.posterUrl,
         resumeSeconds: progress
