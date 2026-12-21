@@ -122,8 +122,6 @@ export default function ChannelsScreen() {
   const [query, setQuery] = useState('');
 
   const grid = useFocusGrid('channels-list');
-
-  // يمنع تكرار طلب تحميل الصفحة نفسها بسبب onEndReached.
   const lastLoadLength = useRef(0);
 
   useGlobalRemoteShortcuts({ guide: true });
@@ -134,10 +132,13 @@ export default function ChannelsScreen() {
     }
   }, [booting, session]);
 
-  // مزامنة التصنيف الافتراضي عند تغيير لغة التطبيق.
   useEffect(() => {
     setCategory((current) => {
-      if (current === 'الكل' || current === 'All' || current === 'Tous') {
+      if (
+        current === 'الكل' ||
+        current === 'All' ||
+        current === 'Tous'
+      ) {
         return allCategory;
       }
 
@@ -217,7 +218,6 @@ export default function ChannelsScreen() {
       }
 
       lastLoadLength.current = channels.length;
-
       void loadMore('channels');
     },
     [
@@ -270,11 +270,18 @@ export default function ChannelsScreen() {
     </View>
   ) : lastError ? (
     <View style={styles.emptyState}>
-      <Feather
-        name="alert-circle"
-        size={30}
-        color={colors.destructive}
-      />
+      <View
+        style={[
+          styles.emptyIcon,
+          { backgroundColor: colors.card },
+        ]}
+      >
+        <Feather
+          name="alert-circle"
+          size={28}
+          color={colors.destructive}
+        />
+      </View>
 
       <Text
         style={[
@@ -289,9 +296,10 @@ export default function ChannelsScreen() {
         focusable
         accessibilityRole="button"
         onPress={handleRefresh}
-        style={[
+        style={({ pressed }) => [
           styles.retry,
           { backgroundColor: colors.primary },
+          pressed && styles.pressed,
         ]}
       >
         <Feather
@@ -312,11 +320,18 @@ export default function ChannelsScreen() {
     </View>
   ) : (
     <View style={styles.emptyState}>
-      <Feather
-        name="tv"
-        size={32}
-        color={colors.mutedForeground}
-      />
+      <View
+        style={[
+          styles.emptyIcon,
+          { backgroundColor: colors.card },
+        ]}
+      >
+        <Feather
+          name="tv"
+          size={29}
+          color={colors.mutedForeground}
+        />
+      </View>
 
       <Text
         style={[
@@ -359,29 +374,44 @@ export default function ChannelsScreen() {
         >
           <Feather
             name="arrow-right"
-            size={21}
+            size={20}
             color={colors.foreground}
           />
         </Pressable>
 
         <View style={styles.titleWrap}>
-          <Text
+          <View
             style={[
-              styles.eyebrow,
-              { color: colors.primary },
+              styles.titleIcon,
+              { backgroundColor: colors.card },
             ]}
           >
-            {t('channels_eyebrow')}
-          </Text>
+            <Feather
+              name="tv"
+              size={17}
+              color={colors.primary}
+            />
+          </View>
 
-          <Text
-            style={[
-              styles.title,
-              { color: colors.foreground },
-            ]}
-          >
-            {t('channels_title')}
-          </Text>
+          <View style={styles.titleTextWrap}>
+            <Text
+              style={[
+                styles.eyebrow,
+                { color: colors.primary },
+              ]}
+            >
+              {t('channels_eyebrow')}
+            </Text>
+
+            <Text
+              style={[
+                styles.title,
+                { color: colors.foreground },
+              ]}
+            >
+              {t('channels_title')}
+            </Text>
+          </View>
         </View>
 
         <Pressable
@@ -400,14 +430,14 @@ export default function ChannelsScreen() {
         >
           <Feather
             name="list"
-            size={16}
+            size={17}
             color={colors.primary}
           />
 
           <Text
             style={[
               styles.guideButtonText,
-              { color: colors.primary },
+              { color: colors.foreground },
             ]}
           >
             {t('guide_open')}
@@ -427,8 +457,8 @@ export default function ChannelsScreen() {
       >
         <Feather
           name="search"
-          size={18}
-          color={colors.mutedForeground}
+          size={19}
+          color={colors.primary}
         />
 
         <TextInput
@@ -457,7 +487,7 @@ export default function ChannelsScreen() {
           >
             <Feather
               name="x-circle"
-              size={18}
+              size={19}
               color={colors.mutedForeground}
             />
           </Pressable>
@@ -466,10 +496,15 @@ export default function ChannelsScreen() {
 
       {/* Result information */}
       <View style={styles.resultRow}>
-        <View style={styles.resultBadge}>
+        <View
+          style={[
+            styles.resultBadge,
+            { backgroundColor: colors.card },
+          ]}
+        >
           <Feather
             name="tv"
-            size={13}
+            size={14}
             color={colors.primary}
           />
 
@@ -483,16 +518,25 @@ export default function ChannelsScreen() {
           </Text>
         </View>
 
-        <Text
-          style={[
-            styles.resultHint,
-            { color: colors.mutedForeground },
-          ]}
-        >
-          {normalizedQuery
-            ? t('loaded_items_hint')
-            : category}
-        </Text>
+        <View style={styles.resultRight}>
+          <View
+            style={[
+              styles.statusDot,
+              { backgroundColor: colors.primary },
+            ]}
+          />
+
+          <Text
+            style={[
+              styles.resultHint,
+              { color: colors.mutedForeground },
+            ]}
+          >
+            {normalizedQuery
+              ? t('loaded_items_hint')
+              : category}
+          </Text>
+        </View>
       </View>
 
       {/* Channel list */}
@@ -512,26 +556,34 @@ export default function ChannelsScreen() {
         updateCellsBatchingPeriod={45}
         initialNumToRender={16}
         contentContainerStyle={{
-          paddingHorizontal: 14,
+          paddingHorizontal: width >= 850 ? 22 : 14,
           paddingTop: 12,
           paddingBottom: insets.bottom + 28,
           gap: 14,
           flexGrow: 1,
         }}
         columnWrapperStyle={styles.channelColumns}
-
         ListHeaderComponent={
           !normalizedQuery ? (
             <View style={styles.filtersWrapper}>
               <View style={styles.filtersHeader}>
-                <Text
-                  style={[
-                    styles.filtersTitle,
-                    { color: colors.foreground },
-                  ]}
-                >
-                  التصنيفات
-                </Text>
+                <View style={styles.filtersTitleWrap}>
+                  <View
+                    style={[
+                      styles.sectionMark,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  />
+
+                  <Text
+                    style={[
+                      styles.filtersTitle,
+                      { color: colors.foreground },
+                    ]}
+                  >
+                    التصنيفات
+                  </Text>
+                </View>
 
                 <Text
                   style={[
@@ -567,7 +619,6 @@ export default function ChannelsScreen() {
             </View>
           ) : null
         }
-
         ListFooterComponent={
           hasMore.channels &&
           !loading &&
@@ -577,12 +628,13 @@ export default function ChannelsScreen() {
               onPress={() => requestMore(true)}
               focusable
               accessibilityRole="button"
-              style={[
+              style={({ pressed }) => [
                 styles.more,
                 {
                   backgroundColor: colors.card,
                   borderColor: colors.border,
                 },
+                pressed && styles.pressed,
               ]}
             >
               {loadingMore === 'channels' ? (
@@ -594,7 +646,7 @@ export default function ChannelsScreen() {
                 <>
                   <Feather
                     name="plus-circle"
-                    size={16}
+                    size={17}
                     color={colors.primary}
                   />
 
@@ -611,7 +663,6 @@ export default function ChannelsScreen() {
             </Pressable>
           ) : null
         }
-
         renderItem={({ item, index }) => {
           const row = Math.floor(index / columnCount);
           const col = index % columnCount;
@@ -638,7 +689,6 @@ export default function ChannelsScreen() {
             </View>
           );
         }}
-
         ListEmptyComponent={emptyState}
       />
     </View>
@@ -657,7 +707,8 @@ const styles = StyleSheet.create({
 
   top: {
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 13,
+    paddingBottom: 17,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -665,25 +716,40 @@ const styles = StyleSheet.create({
   },
 
   titleWrap: {
-    alignItems: 'flex-end',
-    gap: 4,
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 11,
+  },
+
+  titleIcon: {
+    width: 43,
+    height: 43,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  titleTextWrap: {
+    alignItems: 'flex-end',
+    gap: 3,
   },
 
   eyebrow: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 10,
-    letterSpacing: 1.6,
+    fontSize: 9,
+    letterSpacing: 1.4,
   },
 
   title: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 25,
+    fontSize: 24,
   },
 
   back: {
-    width: 44,
-    height: 44,
+    width: 43,
+    height: 43,
     borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
@@ -695,9 +761,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 7,
-    height: 42,
+    height: 43,
     paddingHorizontal: 12,
-    borderRadius: 13,
+    borderRadius: 14,
     borderWidth: 1,
   },
 
@@ -708,13 +774,13 @@ const styles = StyleSheet.create({
 
   search: {
     marginHorizontal: 20,
-    height: 49,
-    borderRadius: 15,
+    height: 52,
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: 15,
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    gap: 9,
+    gap: 11,
   },
 
   input: {
@@ -726,7 +792,7 @@ const styles = StyleSheet.create({
   },
 
   clearButton: {
-    padding: 3,
+    padding: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -734,8 +800,8 @@ const styles = StyleSheet.create({
   resultRow: {
     marginHorizontal: 22,
     marginTop: 15,
-    marginBottom: 3,
-    minHeight: 24,
+    marginBottom: 4,
+    minHeight: 30,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -745,11 +811,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
 
   resultCount: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 12,
+    fontSize: 11,
+  },
+
+  resultRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
 
   resultHint: {
@@ -767,7 +848,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
-    paddingHorizontal: 2,
+    paddingHorizontal: 3,
+  },
+
+  filtersTitleWrap: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: 8,
+  },
+
+  sectionMark: {
+    width: 3,
+    height: 15,
+    borderRadius: 3,
   },
 
   filtersTitle: {
@@ -776,7 +869,7 @@ const styles = StyleSheet.create({
   },
 
   filtersCount: {
-    fontFamily: 'Inter_400Regular',
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 10,
   },
 
@@ -784,22 +877,22 @@ const styles = StyleSheet.create({
     gap: 9,
     paddingBottom: 16,
     paddingTop: 3,
-    paddingHorizontal: 2,
+    paddingHorizontal: 3,
   },
 
   filter: {
     borderWidth: 1,
-    borderRadius: 99,
+    borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 10,
-    minHeight: 37,
+    minHeight: 39,
     justifyContent: 'center',
   },
 
   filterFocused: {
     borderWidth: 2,
     transform: [{ scale: 1.05 }],
-    shadowOpacity: 0.5,
+    shadowOpacity: 0.45,
     shadowRadius: 8,
     shadowOffset: {
       width: 0,
@@ -827,6 +920,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     fontSize: 13,
     paddingHorizontal: 20,
+    lineHeight: 21,
   },
 
   emptyState: {
@@ -836,6 +930,14 @@ const styles = StyleSheet.create({
     paddingTop: 65,
   },
 
+  emptyIcon: {
+    width: 62,
+    height: 62,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
   more: {
     borderWidth: 1,
     borderRadius: 14,
@@ -843,7 +945,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexDirection: 'row',
     gap: 9,
-    minHeight: 48,
+    minHeight: 49,
     paddingVertical: 12,
     marginTop: 10,
   },
@@ -864,5 +966,6 @@ const styles = StyleSheet.create({
 
   pressed: {
     opacity: 0.75,
+    transform: [{ scale: 0.98 }],
   },
 });
