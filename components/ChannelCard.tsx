@@ -1,11 +1,20 @@
 
 import { Image } from 'expo-image';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+
 import { Feather } from '@expo/vector-icons';
+
 import { useColors } from '@/hooks/useColors';
 import { useLibrary } from '@/context/LibraryContext';
 import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
+
 import type { Channel } from '@/data/catalog';
 
 type Props = {
@@ -26,11 +35,27 @@ export function ChannelCard({
   focusProps,
 }: Props) {
   const colors = useColors();
+
   const { isFavorite, toggleFavorite } = useLibrary();
 
   const favorite = isFavorite('channel', channel.id);
-  const { focused, onFocus, onBlur } = useFocusHighlight();
+
+  const {
+    focused,
+    onFocus,
+    onBlur,
+  } = useFocusHighlight();
+
   const isGrid = variant === 'grid';
+
+  const handleFavorite = () => {
+    void toggleFavorite({
+      id: channel.id,
+      kind: 'channel',
+      title: channel.name,
+      posterUrl: channel.logoUrl,
+    });
+  };
 
   return (
     <Pressable
@@ -47,20 +72,28 @@ export function ChannelCard({
         isGrid ? styles.gridCard : styles.listCard,
         {
           backgroundColor: colors.card,
-          borderColor: focused ? colors.primary : colors.border,
+          borderColor: focused
+            ? colors.primary
+            : colors.border,
         },
         focused && [
           styles.focused,
-          { shadowColor: colors.primary },
+          {
+            shadowColor: colors.primary,
+          },
         ],
         pressed && styles.pressed,
       ]}
     >
+      {/* Channel logo */}
       <View
         style={[
-          styles.logo,
+          styles.logoContainer,
           isGrid ? styles.gridLogo : styles.listLogo,
-          { backgroundColor: colors.muted },
+          {
+            backgroundColor: colors.background,
+            borderColor: colors.border,
+          },
         ]}
       >
         {channel.logoUrl ? (
@@ -80,9 +113,15 @@ export function ChannelCard({
         )}
       </View>
 
-      <View style={[styles.info, isGrid ? styles.gridInfo : styles.listInfo]}>
+      {/* Channel information */}
+      <View
+        style={[
+          styles.info,
+          isGrid ? styles.gridInfo : styles.listInfo,
+        ]}
+      >
         <Text
-          numberOfLines={1}
+          numberOfLines={2}
           style={[
             styles.name,
             isGrid && styles.gridName,
@@ -92,33 +131,31 @@ export function ChannelCard({
           {channel.name}
         </Text>
 
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.category,
-            { color: colors.mutedForeground },
-          ]}
-        >
-          {channel.category}
-        </Text>
+        {!!channel.category && (
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.category,
+              { color: colors.mutedForeground },
+            ]}
+          >
+            {channel.category}
+          </Text>
+        )}
       </View>
 
-      {showFavorite ? (
+      {/* Favorite */}
+      {showFavorite && (
         <Pressable
           focusable
           hitSlop={8}
           accessibilityLabel={
-            favorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'
+            favorite
+              ? 'إزالة من المفضلة'
+              : 'إضافة إلى المفضلة'
           }
           accessibilityRole="button"
-          onPress={() =>
-            void toggleFavorite({
-              id: channel.id,
-              kind: 'channel',
-              title: channel.name,
-              posterUrl: channel.logoUrl,
-            })
-          }
+          onPress={handleFavorite}
           style={[
             styles.favoriteButton,
             isGrid && styles.gridFavorite,
@@ -126,17 +163,32 @@ export function ChannelCard({
               backgroundColor: isGrid
                 ? colors.background
                 : 'transparent',
+              borderColor: colors.border,
             },
           ]}
         >
           <Feather
-            name={favorite ? 'star' : 'star'}
-            size={isGrid ? 15 : 16}
-            color={favorite ? colors.accent : colors.mutedForeground}
+            name="star"
+            size={isGrid ? 15 : 17}
+            color={
+              favorite
+                ? colors.accent
+                : colors.mutedForeground
+            }
           />
-        </Pressable>
-      ) : null}
 
+          {favorite && (
+            <View
+              style={[
+                styles.favoriteDot,
+                { backgroundColor: colors.accent },
+              ]}
+            />
+          )}
+        </Pressable>
+      )}
+
+      {/* Live status */}
       <View
         style={[
           styles.live,
@@ -145,8 +197,22 @@ export function ChannelCard({
         ]}
       >
         <View style={styles.liveDot} />
-        <Text style={styles.liveText}>مباشر</Text>
+
+        <Text style={styles.liveText}>
+          مباشر
+        </Text>
       </View>
+
+      {/* Focus indicator */}
+      {focused && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.focusIndicator,
+            { backgroundColor: colors.primary },
+          ]}
+        />
+      )}
     </Pressable>
   );
 }
@@ -155,24 +221,25 @@ const styles = StyleSheet.create({
   card: {
     borderWidth: 1,
     overflow: 'hidden',
+    position: 'relative',
   },
 
   listCard: {
     flexDirection: 'row-reverse',
     alignItems: 'center',
-    gap: 13,
+    gap: 12,
     borderRadius: 17,
     paddingVertical: 11,
     paddingHorizontal: 13,
-    minHeight: 76,
+    minHeight: 78,
   },
 
   gridCard: {
     width: '100%',
-    minHeight: 164,
+    minHeight: 174,
     borderRadius: 19,
-    paddingTop: 17,
-    paddingBottom: 12,
+    paddingTop: 18,
+    paddingBottom: 13,
     paddingHorizontal: 10,
     alignItems: 'center',
     justifyContent: 'center',
@@ -181,29 +248,45 @@ const styles = StyleSheet.create({
 
   focused: {
     borderWidth: 2,
-    transform: [{ scale: 1.025 }],
-    shadowOpacity: 0.4,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 0 },
-    elevation: 8,
+    transform: [{ scale: 1.035 }],
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: {
+      width: 0,
+      height: 0,
+    },
+    elevation: 9,
+    zIndex: 2,
   },
 
-  logo: {
+  focusIndicator: {
+    position: 'absolute',
+    right: 0,
+    top: 14,
+    bottom: 14,
+    width: 3,
+    borderTopLeftRadius: 4,
+    borderBottomLeftRadius: 4,
+  },
+
+  logoContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    borderWidth: 1,
   },
 
   listLogo: {
-    width: 51,
-    height: 51,
-    borderRadius: 14,
+    width: 52,
+    height: 52,
+    borderRadius: 15,
   },
 
   gridLogo: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
+    width: 76,
+    height: 76,
+    borderRadius: 20,
+    padding: 5,
   },
 
   image: {
@@ -231,46 +314,58 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_600SemiBold',
     fontSize: 14,
     textAlign: 'right',
+    lineHeight: 19,
   },
 
   gridName: {
     width: '100%',
     fontSize: 13,
     textAlign: 'center',
+    lineHeight: 19,
   },
 
   category: {
     fontFamily: 'Inter_400Regular',
-    fontSize: 11,
+    fontSize: 10,
     textAlign: 'center',
   },
 
   favoriteButton: {
-    width: 32,
-    height: 32,
+    width: 33,
+    height: 33,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
+    borderRadius: 11,
+    borderWidth: 1,
   },
 
   gridFavorite: {
     position: 'absolute',
-    top: 8,
-    left: 8,
+    top: 9,
+    left: 9,
+  },
+
+  favoriteDot: {
+    position: 'absolute',
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    top: 5,
+    right: 5,
   },
 
   live: {
     borderRadius: 99,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 5,
   },
 
   gridLive: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
 
   liveDot: {
@@ -287,6 +382,6 @@ const styles = StyleSheet.create({
   },
 
   pressed: {
-    opacity: 0.78,
+    opacity: 0.8,
   },
 });
