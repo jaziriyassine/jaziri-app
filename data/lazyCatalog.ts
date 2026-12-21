@@ -233,21 +233,22 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
 async function readMediaStats(
   collection: 'movies' | 'series',
 ): Promise<LazyCollectionStats> {
-  const [index, rootKeys] = await Promise.all([
-    databaseGet<
-      Record<
-        string,
-        { name?: string; count?: number } | number | null
-      > | null
-    >(
-      INDEX_PATHS[collection],
-    ).catch(() => null),
+  const index = await databaseGet<
+    Record<
+      string,
+      { name?: string; count?: number } | number | null
+    > | null
+  >(
+    INDEX_PATHS[collection],
+  ).catch(() => null);
 
-    databaseGet<Record<string, unknown> | null>(
-      COLLECTION_PATHS[collection],
-      { shallow: 'true' },
-    ),
-  ]);
+  // The category index is sufficient in the normal case.
+  const rootKeys = index && Object.keys(index).length > 0
+    ? null
+    : await databaseGet<Record<string, unknown> | null>(
+        COLLECTION_PATHS[collection],
+        { shallow: 'true' },
+      );
 
   const categories: LazyCategory[] = Object.entries(
     index ?? {},
@@ -303,17 +304,28 @@ async function readMediaStats(
 /**
  * إحصائيات المكتبة.
  */
-export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
-  const [channels, movies, series] = await Promise.all([
-    readChannelStats(),
+export async function readLazyMediaStats(): Promise<{
+  movies: LazyCollectionStats;
+  series: LazyCollectionStats;
+}> {
+  const [movies, series] = await Promise.all([
     readMediaStats('movies'),
     readMediaStats('series'),
   ]);
 
+  return { movies, series };
+}
+
+export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
+  const [channels, media] = await Promise.all([
+    readChannelStats(),
+    readLazyMediaStats(),
+  ]);
+
   return {
     channels,
-    movies,
-    series,
+    movies: media.movies,
+    series: media.series,
   };
 }
 
@@ -459,38 +471,24 @@ export async function readLazyMedia(
   const hasMore = ids.length > limit;
   const selectedIds = ids.slice(0, limit);
 
-  const items = await Promise.all(
-    selectedIds.map(async (id) => {
+  const items = await mapWithConcurrency(
+    selectedIds,
+    16,
+    async (id) => {
       if (collection === 'series') {
         const info = await databaseGet<
           Record<string, unknown> | null
-        >(
-          `${path}/${id}/info`,
-        ).catch(() => null);
+        >(`${path}/${id}/info`).catch(() => null);
 
-        if (!info) {
-          return null;
-        }
-
-        return {
-          id,
-          info,
-        };
+        return info ? { id, info } : null;
       }
 
       const item = await databaseGet<
         Record<string, unknown> | null
-      >(
-        `${path}/${id}`,
-      ).catch(() => null);
+      >(`${path}/${id}`).catch(() => null);
 
-      return item
-        ? {
-            id,
-            ...item,
-          }
-        : null;
-    }),
+      return item ? { id, ...item } : null;
+    },
   );
 
   return {
@@ -568,6 +566,31 @@ function parseMediaCursor(
     categoryIndex,
     itemCursor,
   };
+}
+
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  concurrency: number,
+  mapper: (value: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(values.length);
+  const workerCount = Math.min(
+    Math.max(1, concurrency),
+    values.length,
+  );
+  let nextIndex = 0;
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= values.length) return;
+        results[index] = await mapper(values[index], index);
+      }
+    }),
+  );
+
+  return results;
 }
 
 /**
