@@ -101,6 +101,7 @@ export function VlcFallbackPlayer({
   source,
   title,
   onExit,
+  headers,
   isLive,
   autoRestartEnabled,
   initialPositionSeconds = 0,
@@ -645,23 +646,36 @@ export function VlcFallbackPlayer({
   ]);
 
   // إعداد Buffer مختلف للبث المباشر والمحتوى المسجل.
-  const vlcSource = useMemo(
-    () => ({
+  const vlcSource = useMemo(() => {
+    const options = isLive
+      ? [
+          '--network-caching=3000',
+          '--live-caching=3000',
+          '--file-caching=3000',
+        ]
+      : [
+          '--network-caching=5000',
+          '--file-caching=5000',
+        ];
+
+    // libVLC supports User-Agent and Referer, not arbitrary HTTP headers.
+    const userAgent = Object.entries(headers ?? {}).find(
+      ([name]) => name.toLowerCase() === 'user-agent'
+    )?.[1];
+
+    const referer = Object.entries(headers ?? {}).find(
+      ([name]) => name.toLowerCase() === 'referer'
+    )?.[1];
+
+    if (userAgent) options.push(`--http-user-agent=${userAgent}`);
+    if (referer) options.push(`--http-referrer=${referer}`);
+
+    return {
       uri: activeSource,
       initType: 2 as const,
-      initOptions: isLive
-        ? [
-            '--network-caching=3000',
-            '--live-caching=3000',
-            '--file-caching=3000',
-          ]
-        : [
-            '--network-caching=5000',
-            '--file-caching=5000',
-          ],
-    }),
-    [activeSource, isLive]
-  );
+      initOptions: options,
+    };
+  }, [activeSource, headers, isLive]);
 
   const progress =
     duration > 0

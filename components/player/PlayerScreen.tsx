@@ -109,8 +109,11 @@ export default function PlayerScreen() {
 
   const isHls = isHlsSource(source);
 
+  // VLC هو المشغل الافتراضي؛ لا نحمّل نفس البث في Expo بالتوازي.
+  const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
+
   const player = useVideoPlayer(
-    toVideoSource(source),
+    engine === 'expo' ? toVideoSource(source) : null,
     (instance) => {
       instance.loop = false;
       instance.keepScreenOnWhilePlaying = true;
@@ -128,10 +131,7 @@ export default function PlayerScreen() {
     }
   );
 
-  // VLC هو المشغل الافتراضي.
   // لا يتم التبديل تلقائياً بين المشغلات عند حدوث خطأ.
-  const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
-
   const previousEngineRef = useRef<'expo' | 'vlc'>('vlc');
 
   const [vlcProgress, setVlcProgress] = useState({
