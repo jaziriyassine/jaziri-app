@@ -10,9 +10,11 @@ import { buildXtreamEpisodeUrl } from '@/utils/xtream';
 type FirebaseRecord = Record<string, unknown>;
 
 function isRecord(value: unknown): value is FirebaseRecord {
-  return Boolean(value) &&
+  return (
+    value !== null &&
     typeof value === 'object' &&
-    !Array.isArray(value);
+    !Array.isArray(value)
+  );
 }
 
 function getString(
@@ -22,7 +24,10 @@ function getString(
   for (const key of keys) {
     const value = record[key];
 
-    if (typeof value === 'string' && value.trim()) {
+    if (
+      typeof value === 'string' &&
+      value.trim().length > 0
+    ) {
       return value.trim();
     }
   }
@@ -33,19 +38,17 @@ function getString(
 function findEpisodeRecord(
   value: unknown,
   episodeId: string,
-  key?: string,
   depth = 0,
 ): FirebaseRecord | undefined {
-  if (depth > 10 || value == null) {
+  if (depth > 12 || value == null) {
     return undefined;
   }
 
   if (Array.isArray(value)) {
-    for (let index = 0; index < value.length; index += 1) {
+    for (const child of value) {
       const found = findEpisodeRecord(
-        value[index],
+        child,
         episodeId,
-        String(index),
         depth + 1,
       );
 
@@ -59,50 +62,54 @@ function findEpisodeRecord(
     return undefined;
   }
 
-  const recordId =
-    recordIdString(value.id) || key || '';
+  const id = value.id;
 
-  const hasEpisodeData =
-    typeof value.video_url === 'string' ||
-    typeof value.stream_url === 'string' ||
-    typeof value.direct_source === 'string' ||
-    typeof value.container_extension === 'string';
+  const matchesId =
+    (typeof id === 'string' ||
+      typeof id === 'number') &&
+    String(id) === episodeId;
 
-  if (recordId === episodeId && hasEpisodeData) {
+  if (
+    matchesId &&
+    (
+      typeof value.container_extension === 'string' ||
+      typeof value.video_url === 'string' ||
+      typeof value.stream_url === 'string' ||
+      typeof value.direct_source === 'string'
+    )
+  ) {
     return value;
   }
 
-  // بيانات المسلسلات في المشروع تأتي عبر seasons أو episodes.
-  for (const field of ['episodes', 'seasons'] as const) {
-    const child = value[field];
-
-    if (child == null) continue;
-
+  for (const field of ['episodes', 'seasons']) {
     const found = findEpisodeRecord(
-      child,
+      value[field],
       episodeId,
-      undefined,
       depth + 1,
     );
 
     if (found) return found;
   }
 
-  // دعم الحلقات المحفوظة ككائنات ذات مفاتيح رقمية.
-  for (const [childKey, child] of Object.entries(value)) {
-    if (childKey === 'info') continue;
-    if (childKey === 'episodes' || childKey === 'seasons') {
+  for (const [key, child] of Object.entries(value)) {
+    if (
+      key === 'info' ||
+      key === 'episodes' ||
+      key === 'seasons'
+    ) {
       continue;
     }
 
-    if (!isRecord(child) && !Array.isArray(child)) {
+    if (
+      !isRecord(child) &&
+      !Array.isArray(child)
+    ) {
       continue;
     }
 
     const found = findEpisodeRecord(
       child,
       episodeId,
-      childKey,
       depth + 1,
     );
 
@@ -112,21 +119,12 @@ function findEpisodeRecord(
   return undefined;
 }
 
-function recordIdString(value: unknown): string {
-  if (typeof value === 'string' || typeof value === 'number') {
-    return String(value);
-  }
-
-  return '';
-}
-
-/**
- * إعادة قراءة رابط الفيلم من Firebase.
- */
 export async function refreshMovieSource(
   movieId: string,
 ): Promise<string | null> {
-  if (!movieId.trim()) return null;
+  if (!movieId.trim()) {
+    return null;
+  }
 
   try {
     const movie = await readItem<FirebaseRecord>(
@@ -144,15 +142,15 @@ export async function refreshMovieSource(
 
     return url || null;
   } catch (error) {
-    console.warn('Movie source refresh failed:', error);
+    console.warn(
+      '[PlayerSource] Movie refresh failed:',
+      error,
+    );
+
     return null;
   }
 }
 
-/**
- * إعادة بناء رابط حلقة Xtream من بياناتها الحالية.
- * إذا تعذر بناء رابط Xtream، نستخدم الرابط المباشر المحفوظ.
- */
 export async function refreshEpisodeSource(
   seriesId: string,
   episodeId: string,
@@ -184,16 +182,20 @@ export async function refreshEpisodeSource(
     try {
       config = await readXtreamConfig();
     } catch {
-      // نستخدم آخر إعداد Xtream متاح محليًا.
+      // الاستمرار باستخدام إعدادات Xtream المتاحة محليًا.
     }
+
+    const episodeRecordId = episode.id;
 
     const generatedUrl = buildXtreamEpisodeUrl({
       ...config,
+
       episode_id:
-        typeof episode.id === 'string' ||
-        typeof episode.id === 'number'
-          ? episode.id
+        typeof episodeRecordId === 'string' ||
+        typeof episodeRecordId === 'number'
+          ? episodeRecordId
           : undefined,
+
       extension:
         typeof episode.container_extension === 'string'
           ? episode.container_extension
@@ -212,7 +214,11 @@ export async function refreshEpisodeSource(
 
     return directUrl || null;
   } catch (error) {
-    console.warn('Episode source refresh failed:', error);
+    console.warn(
+      '[PlayerSource] Episode refresh failed:',
+      error,
+    );
+
     return null;
   }
 }
