@@ -17,6 +17,11 @@ import { usePlayerInput } from './PlayerInput';
 import { usePlayerProgress } from './PlayerProgress';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 
+import {
+  refreshMovieSource,
+  refreshEpisodeSource,
+} from '@/data/playerSource';
+
 const MAX_RELOAD_ATTEMPTS = 4;
 const STALL_CHECK_INTERVAL_MS = 500;
 const STALL_THRESHOLD_MS = 3000;
@@ -56,6 +61,7 @@ export default function PlayerScreen() {
     url?: string;
     kind?: string;
     channelId?: string;
+    movieId?: string;
     resumeSeconds?: string;
     continueKey?: string;
     posterUrl?: string;
@@ -151,6 +157,51 @@ export default function PlayerScreen() {
     },
     []
   );
+
+  // تجديد رابط الفيلم أو الحلقة عند طلب VLC رابطاً جديداً.
+  // القنوات المباشرة تحتفظ بآلية إعادة الاتصال الحالية.
+  const refreshVlcSource = useCallback(async (): Promise<
+    string | null
+  > => {
+    if (isLive) return null;
+
+    try {
+      if (
+        params.kind === 'movie' &&
+        params.movieId
+      ) {
+        return await refreshMovieSource(
+          String(params.movieId)
+        );
+      }
+
+      if (
+        params.kind === 'episode' &&
+        params.seriesId &&
+        params.episodeId
+      ) {
+        return await refreshEpisodeSource(
+          String(params.seriesId),
+          String(params.episodeId)
+        );
+      }
+
+      return null;
+    } catch (error) {
+      console.warn(
+        '[PlayerScreen] Source refresh failed:',
+        error
+      );
+
+      return null;
+    }
+  }, [
+    isLive,
+    params.kind,
+    params.movieId,
+    params.seriesId,
+    params.episodeId,
+  ]);
 
   // قراءة المشغل الذي اختاره المستخدم.
   useEffect(() => {
@@ -882,6 +933,7 @@ export default function PlayerScreen() {
             params.resumeSeconds ?? 0
           )}
           onProgressChange={handleVlcProgress}
+          onRefreshSource={refreshVlcSource}
         />
       </View>
     );
