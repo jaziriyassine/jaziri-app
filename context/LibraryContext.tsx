@@ -110,18 +110,25 @@ const readJson = async <T,>(
   }
 };
 
-const writeJson = async (
+const storageWriteQueues = new Map<string, Promise<void>>();
+
+const writeJson = (
   key: string,
   value: unknown
 ): Promise<void> => {
-  try {
-    await AsyncStorage.setItem(
-      key,
-      JSON.stringify(value)
-    );
-  } catch {
-    // لا نوقف التطبيق بسبب خطأ في التخزين.
-  }
+  const serialized = JSON.stringify(value);
+  const previous = storageWriteQueues.get(key) ?? Promise.resolve();
+
+  const next = previous.then(async () => {
+    try {
+      await AsyncStorage.setItem(key, serialized);
+    } catch {
+      // لا نوقف التطبيق بسبب خطأ في التخزين.
+    }
+  });
+
+  storageWriteQueues.set(key, next);
+  return next;
 };
 
 export function LibraryProvider({
@@ -167,6 +174,23 @@ export function LibraryProvider({
     };
   }, []);
 
+  // Persist committed state changes outside state updater callbacks.
+  // This avoids side effects being repeated by React Strict Mode.
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    void writeJson(FAVORITES_KEY, favorites);
+  }, [favorites]);
+
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    void writeJson(CONTINUE_KEY, continueWatching);
+  }, [continueWatching]);
+
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    void writeJson(HISTORY_KEY, history);
+  }, [history]);
+
   const isFavorite = useCallback(
     (kind: FavoriteKind, id: string) =>
       favorites.some(
@@ -201,8 +225,6 @@ export function LibraryProvider({
               },
               ...current,
             ];
-
-        void writeJson(FAVORITES_KEY, next);
 
         return next;
       });
@@ -245,8 +267,6 @@ export function LibraryProvider({
           ...withoutDuplicate,
         ].slice(0, HISTORY_LIMIT);
 
-        void writeJson(HISTORY_KEY, next);
-
         return next;
       });
     },
@@ -259,8 +279,6 @@ export function LibraryProvider({
         const next = current.filter(
           (item) => item.key !== key
         );
-
-        void writeJson(CONTINUE_KEY, next);
 
         return next;
       });
@@ -322,7 +340,6 @@ export function LibraryProvider({
               ...withoutCurrent,
             ].slice(0, CONTINUE_LIMIT);
 
-        void writeJson(CONTINUE_KEY, next);
 
         return next;
       });
@@ -343,7 +360,6 @@ export function LibraryProvider({
 
   const clearHistory = useCallback(async () => {
     setHistory([]);
-    await writeJson(HISTORY_KEY, []);
   }, []);
 
   const recordChannelWatch = useCallback(

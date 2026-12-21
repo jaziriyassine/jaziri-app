@@ -33,7 +33,7 @@ import {
 } from '@/data/firebase';
 
 import {
-  readLazyCatalogStats,
+  readLazyMediaStats,
   readLazyMediaPage,
   type LazyCategory,
 } from '@/data/lazyCatalog';
@@ -198,7 +198,7 @@ export function AppProvider({
       return cached;
     }
 
-    const stats = await readLazyCatalogStats();
+    const stats = await readLazyMediaStats();
 
     mediaCategoriesRef.current = {
       movies: stats.movies.categories,
@@ -344,14 +344,22 @@ export function AppProvider({
     const errors: string[] = [];
 
     try {
+      // Start independent requests together so channel loading does
+      // not wait for every category name and media index.
       const [
         categoryResult,
         xtreamResult,
         statsResult,
+        channelResult,
       ] = await Promise.allSettled([
         readCategoryNames(),
         readXtreamConfig(),
-        readLazyCatalogStats(),
+        readLazyMediaStats(),
+        readChannelsByCategory(
+          INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
+          undefined,
+          categoryNames,
+        ),
       ]);
 
       if (requestId !== catalogRequestRef.current) {
@@ -386,16 +394,9 @@ export function AppProvider({
       }
 
       const [
-        channelResult,
         movieResult,
         seriesResult,
       ] = await Promise.allSettled([
-        readChannelsByCategory(
-          INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
-          undefined,
-          nextCategoryNames,
-        ),
-
         statsResult.status === 'fulfilled'
           ? readLazyMediaPage(
               'movies',
