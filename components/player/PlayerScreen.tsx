@@ -940,6 +940,7 @@ export default function PlayerScreen() {
           )}
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
+          live={isLive ? { channels, current: activeChannel, onSelect: switchChannel } : undefined}
         />
       </View>
     );

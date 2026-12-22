@@ -22,6 +22,7 @@ import { VLCPlayer } from 'react-native-vlc-media-player';
 
 import { useColors } from '@/hooks/useColors';
 import { InputManager } from '@/utils/tv/InputManager';
+import { ChannelOverlay, type LiveInfo } from '@/components/player/ChannelOverlay';
 import {
   normalizeStreamUrl,
   safeVlcHeader,
@@ -33,6 +34,7 @@ type Progress = {
 };
 
 export type VlcFallbackPlayerProps = {
+  live?: LiveInfo;
   source: string;
   title?: string;
   onExit: () => boolean | void;
@@ -104,6 +106,7 @@ function formatTime(seconds: number): string {
 }
 
 export function VlcFallbackPlayer({
+  live,
   source,
   title,
   onExit,
@@ -1053,6 +1056,8 @@ export function VlcFallbackPlayer({
         onPress={showControls}
         accessible={false}
       />
+
+      {live ? <ChannelOverlay live={live} controlsVisible={controlsVisible} /> : null}
 
       {controlsVisible ? (
         <>
