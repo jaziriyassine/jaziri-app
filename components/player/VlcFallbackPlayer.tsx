@@ -52,11 +52,11 @@ type VlcLoadEvent = {
 };
 
 const STALL_CHECK_INTERVAL_MS = 2000;
-const STALL_TIMEOUT_MS = 18000;
+const STALL_TIMEOUT_MS = 30000;
 const INITIAL_LOAD_TIMEOUT_MS = 35000;
 
-const RETRY_BASE_DELAY_MS = 2000;
-const RETRY_MAX_DELAY_MS = 30000;
+const RETRY_BASE_DELAY_MS = 1000;
+const RETRY_MAX_DELAY_MS = 10000;
 
 const STABLE_PLAYBACK_RESET_MS = 60000;
 const CONTROLS_HIDE_DELAY_MS = 5000;
@@ -539,11 +539,13 @@ export function VlcFallbackPlayer({
   // مراقبة توقف تقدم الفيديو ومحاولة استعادته.
   useEffect(() => {
     const interval = setInterval(() => {
-      if (
-        !mountedRef.current ||
-        pausedRef.current ||
-        reconnectingRef.current
-      ) {
+      // الإيقاف المؤقت ليس توقفاً في البث: لا نحسب مدته ضمن مهلة التعليق.
+      if (pausedRef.current) {
+        lastProgressAtRef.current = Date.now();
+        return;
+      }
+
+      if (!mountedRef.current || reconnectingRef.current) {
         return;
       }
 
@@ -649,13 +651,19 @@ export function VlcFallbackPlayer({
   const vlcSource = useMemo(() => {
     const options = isLive
       ? [
-          '--network-caching=3000',
-          '--live-caching=3000',
-          '--file-caching=3000',
+          '--network-caching=6000',
+          '--live-caching=6000',
+          '--file-caching=6000',
+          '--http-reconnect',
+          '--avcodec-hw=any',
+          '--drop-late-frames',
+          '--skip-frames',
         ]
       : [
           '--network-caching=5000',
           '--file-caching=5000',
+          '--http-reconnect',
+          '--avcodec-hw=any',
         ];
 
     // libVLC supports User-Agent and Referer, not arbitrary HTTP headers.

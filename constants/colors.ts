@@ -15,45 +15,45 @@
 const colors = {
   light: {
     // Legacy aliases (kept for backward compatibility)
-    text: '#F4F7FB',
-    tint: '#4ED7DF',
+    text: '#F5F1EA',
+    tint: '#E9B65C',
 
     // Core surfaces
-    background: '#080B16',
-    foreground: '#F4F7FB',
+    background: '#09090A',
+    foreground: '#F5F1EA',
 
     // Cards / elevated surfaces
-    card: '#12192B',
-    cardForeground: '#F4F7FB',
+    card: '#151416',
+    cardForeground: '#F5F1EA',
 
     // Primary action color (buttons, links, active states)
-    primary: '#4ED7DF',
-    primaryForeground: '#081018',
+    primary: '#E9B65C',
+    primaryForeground: '#17110A',
 
     // Secondary / less-emphasis interactive surfaces
-    secondary: '#202A42',
-    secondaryForeground: '#F4F7FB',
+    secondary: '#222024',
+    secondaryForeground: '#F5F1EA',
 
     // Muted / subdued elements (dividers, timestamps, placeholders)
-    muted: '#182238',
-    mutedForeground: '#98A6BE',
+    muted: '#1B1A1D',
+    mutedForeground: '#A19C94',
 
     // Accent highlights (badges, selected items, focus rings)
-    accent: '#FF7B65',
-    accentForeground: '#FFFFFF',
+    accent: '#E9B65C',
+    accentForeground: '#17110A',
 
     // Destructive actions (delete, error states)
     destructive: '#FF647C',
     destructiveForeground: '#FFFFFF',
 
     // Borders and input outlines
-    border: '#263452',
-    input: '#263452',
+    border: '#2C2A2F',
+    input: '#2C2A2F',
   },
 
   // Border radius (in px). Sync from the sibling web artifact's --radius
   // CSS variable. This value applies to cards, buttons, inputs, and modals.
-  radius: 18,
+  radius: 12,
 };
 
 export default colors;

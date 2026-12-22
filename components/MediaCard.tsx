@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 2,
     borderColor: 'transparent',
-    borderRadius: 19,
+    borderRadius: 12,
     paddingBottom: 5,
   },
 
@@ -217,13 +217,13 @@ const styles = StyleSheet.create({
   },
 
   posterWrap: {
-    borderRadius: 16,
+    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  typeBadge: {
+  typeBadge: { display: 'none',
     position: 'absolute',
     top: 9,
     right: 9,
@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     left: 8,
     width: 30,
     height: 30,
-    borderRadius: 10,
+    borderRadius: 15,
     backgroundColor: 'rgba(8,11,22,0.82)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontFamily: 'Inter_700Bold',
+    fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
     textAlign: 'right',
   },
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
 
-  playHint: {
+  playHint: { display: 'none',
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 4,

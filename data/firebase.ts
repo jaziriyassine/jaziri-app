@@ -97,11 +97,15 @@ const databaseRequest = async <T>(
       auth: token,
     };
 
-    return fetchWithTimeout(
-      withQuery(url, query),
-      undefined,
-      timeoutMs
-    );
+    const target = withQuery(url, query);
+
+    // محاولة ثانية عند انقطاع الشبكة أو انتهاء المهلة.
+    try {
+      return await fetchWithTimeout(target, undefined, timeoutMs);
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return fetchWithTimeout(target, undefined, timeoutMs);
+    }
   };
 
   let response = await executeRequest(false);

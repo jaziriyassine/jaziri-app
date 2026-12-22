@@ -36,10 +36,10 @@ export function SectionTitle({ title, count, onPress }: { title: string; count?:
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
+  row: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16},
   heading: { flexDirection: 'row-reverse', alignItems: 'center', gap: 9 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  title: { fontFamily: 'Inter_700Bold', fontSize: 20, textAlign: 'right' },
+  dot: { display: 'none', width: 7, height: 7, borderRadius: 4 },
+  title: { fontFamily: 'Inter_600SemiBold', fontSize: 18, textAlign: 'right' },
   count: { fontFamily: 'Inter_500Medium', fontSize: 12 },
   more: { flexDirection: 'row-reverse', alignItems: 'center', gap: 5, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 10, borderWidth: 2, borderColor: 'transparent' },
   moreText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },

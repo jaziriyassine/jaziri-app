@@ -228,7 +228,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 17,
+    borderRadius: 10,
     paddingVertical: 11,
     paddingHorizontal: 13,
     minHeight: 78,
@@ -236,8 +236,8 @@ const styles = StyleSheet.create({
 
   gridCard: {
     width: '100%',
-    minHeight: 174,
-    borderRadius: 19,
+    minHeight: 160,
+    borderRadius: 12,
     paddingTop: 18,
     paddingBottom: 13,
     paddingHorizontal: 10,
