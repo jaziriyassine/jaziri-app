@@ -49,6 +49,8 @@ export default function HomeScreen() {
     session,
     booting,
     channels,
+    movies,
+    series,
     loading,
     lastError,
     refreshCatalog,
@@ -131,12 +133,12 @@ export default function HomeScreen() {
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 24 }}
+      contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 22 }}
     >
-      <View style={{ height: isTVLayout ? 340 : 270 + insets.top }}>
+      <View style={{ height: isTVLayout ? 330 : 270 + insets.top }}>
         <Image source={require('../assets/images/hero.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
         <LinearGradient
-          colors={['rgba(9,9,10,0.65)', 'rgba(9,9,10,0.25)', colors.background]}
+          colors={['rgba(5,12,24,0.78)', 'rgba(5,12,24,0.28)', colors.background]}
           style={StyleSheet.absoluteFill}
         />
         <View style={[s.bar, pad, { paddingTop: insets.top + 12 }]}>
@@ -168,8 +170,19 @@ export default function HomeScreen() {
               (focused || pressed) && s.lift,
             ]}
           >
-            <Feather name={item.icon} size={24} color={colors.primary} />
-            <Text style={[s.tileText, { color: colors.foreground }]}>{item.label}</Text>
+            <Feather name={item.icon} size={25} color={colors.primary} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={[s.tileText, { color: colors.foreground }]}>{item.label}</Text>
+              <Text style={[s.tileCount, { color: colors.mutedForeground }]}>
+                {item.route === '/channels'
+                  ? `${channels.length.toLocaleString()} قناة`
+                  : item.route === '/movies'
+                    ? `${movies.length.toLocaleString()} فيلم`
+                    : item.route === '/series'
+                      ? `${series.length.toLocaleString()} مسلسل`
+                      : 'تابع المباريات اليوم'}
+              </Text>
+            </View>
           </Pressable>
         ))}
       </View>
@@ -286,8 +299,9 @@ const s = StyleSheet.create({
   tap: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 42, minWidth: 42, paddingHorizontal: 12, borderRadius: 22, borderWidth: 2 },
   tapText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flexShrink: 1 },
   tiles: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  tile: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 18, borderRadius: 14, borderWidth: 2 },
+  tile: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 18, borderRadius: 16, borderWidth: 1 },
   tileText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flexShrink: 1, textAlign: 'right' },
+  tileCount: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
   lift: { transform: [{ scale: 1.03 }] },
   rail: { gap: 12, paddingVertical: 6 },
   resume: { width: 210, borderRadius: 12, borderWidth: 2, overflow: 'hidden' },

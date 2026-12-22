@@ -151,11 +151,11 @@ export default function MoviesScreen() {
   );
 
   const columnCount =
-    width >= 1800 ? 7 :
-    width >= 1500 ? 6 :
-    width >= 1200 ? 5 :
-    width >= 900 ? 4 :
-    width >= 520 ? 3 : 2;
+    width >= 1700 ? 7 :
+    width >= 1300 ? 6 :
+    width >= 1050 ? 5 :
+    width >= 850 ? 4 :
+    width >= 560 ? 3 : 2;
 
   const posterSize = width >= 900 ? 'large' : 'medium';
 

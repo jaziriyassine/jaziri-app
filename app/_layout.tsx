@@ -1,5 +1,6 @@
 
 import React, { useEffect } from 'react';
+import { Platform, View, useWindowDimensions } from 'react-native';
 
 import {
   QueryClient,
@@ -28,7 +29,8 @@ import {
   useFonts,
 } from '@expo-google-fonts/inter';
 
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
+import { AppSidebar } from '@/components/AppSidebar';
 import * as SplashScreen from 'expo-splash-screen';
 import * as ScreenOrientation from 'expo-screen-orientation';
 
@@ -41,7 +43,14 @@ void SplashScreen.preventAutoHideAsync();
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
+  const segments = useSegments();
+  const { width } = useWindowDimensions();
+  const route = String(segments[0] ?? 'home');
+  const sidebarRoutes = ['home', 'channels', 'guide', 'movies', 'series', 'settings'];
+  const showSidebar = (Platform.isTV || width >= 900) && sidebarRoutes.includes(route);
   return (
+    <View style={{ flex: 1, backgroundColor: '#0A101C' }}>
+      <View style={{ flex: 1, marginLeft: showSidebar ? 196 : 0 }}>
     <Stack
       screenOptions={{
         headerShown: false,
@@ -77,6 +86,9 @@ function RootLayoutNav() {
         }}
       />
     </Stack>
+      </View>
+      {showSidebar ? <AppSidebar active={route} /> : null}
+    </View>
   );
 }
 
