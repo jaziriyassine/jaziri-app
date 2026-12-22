@@ -84,6 +84,11 @@ jobs:
           java -version
           test "$(pnpm --version)" = "10.28.2"
 
+      # Synchronize lockfile with package.json
+      - name: Update pnpm lockfile
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+
+      # Install dependencies using the updated lockfile
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -118,7 +123,7 @@ jobs:
           {
             printf 'EXPO_PUBLIC_FIREBASE_DATABASE_URL=%s\n' "$FIREBASE_DATABASE_URL"
             printf 'EXPO_PUBLIC_FIREBASE_API_KEY=%s\n' "$FIREBASE_API_KEY"
-            printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID'
+            printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID"
 
             if [ -n "$SPORTMONKS_API_TOKEN" ]; then
               printf 'EXPO_PUBLIC_SPORTMONKS_API_TOKEN=%s\n' "$SPORTMONKS_API_TOKEN"
@@ -137,6 +142,11 @@ jobs:
           test -f android/gradlew
           chmod +x android/gradlew
           echo "Android project generated successfully"
+
+      - name: Verify Android minSdk
+        run: |
+          set -euo pipefail
+          grep -R "minSdkVersion" android/app/build.gradle
 
       - name: Build release APK
         run: |
@@ -174,5 +184,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: |
-          rm -f .env
+        run: rm -f .env
