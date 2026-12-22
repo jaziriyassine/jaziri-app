@@ -56,6 +56,7 @@ type VlcLoadEvent = {
 
 const STALL_CHECK_INTERVAL_MS = 2000;
 const STALL_TIMEOUT_MS = 30000;
+const LIVE_STALL_TIMEOUT_MS = 15000;
 const INITIAL_LOAD_TIMEOUT_MS = 35000;
 
 const RETRY_BASE_DELAY_MS = 1000;
@@ -346,9 +347,10 @@ export function VlcFallbackPlayer({
       );
 
       // توزيع المحاولات لتقليل ضغط الاتصالات المتزامنة.
-      const delay = Math.round(
-        exponentialDelay * (0.85 + Math.random() * 0.3)
-      );
+      const firstLiveRetry = isLive && retryCountRef.current === 1;
+      const delay = firstLiveRetry
+        ? 200
+        : Math.round(exponentialDelay * (0.85 + Math.random() * 0.3));
 
       retryTimerRef.current = setTimeout(async () => {
         retryTimerRef.current = null;
@@ -363,7 +365,7 @@ export function VlcFallbackPlayer({
         }
 
         // تحديث الرابط مع مهلة زمنية.
-        const nextSource = await requestFreshSource();
+        const nextSource = firstLiveRetry ? null : await requestFreshSource();
 
         if (
           !mountedRef.current ||
@@ -698,7 +700,7 @@ export function VlcFallbackPlayer({
         return;
       }
 
-      if (elapsed >= STALL_TIMEOUT_MS) {
+      if (elapsed >= (isLive ? LIVE_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS)) {
         scheduleReconnect(
           'توقف تقدم الفيديو، جارٍ استعادة البث...'
         );
@@ -709,6 +711,7 @@ export function VlcFallbackPlayer({
   }, [
     scheduleReconnect,
     streamKey,
+    isLive,
   ]);
 
   /**
@@ -958,19 +961,19 @@ export function VlcFallbackPlayer({
               setDuration(nextDuration);
             }
 
+            // تحديث الواجهة مرة في الثانية لتخفيف الحمل في المشاهدة الطويلة
+            const newSecond =
+              Math.floor(nextTime) !== Math.floor(currentTimeRef.current);
             currentTimeRef.current = nextTime;
-            setCurrentTime(nextTime);
+            if (newSecond) setCurrentTime(nextTime);
 
             if (!isLive && nextTime > 0) {
               resumeTargetRef.current = nextTime;
             }
 
-            notifyProgress(
-              nextTime,
-              nextDuration > 0
-                ? nextDuration
-                : durationRef.current
-            );
+            if (newSecond) {
+              notifyProgress(nextTime, nextDuration > 0 ? nextDuration : durationRef.current);
+            }
 
             if (
               lastObservedTimeRef.current === null ||
@@ -984,6 +987,8 @@ export function VlcFallbackPlayer({
 
               hasStartedRef.current = true;
               reconnectingRef.current = false;
+              // عاد البث وحده: ألغِ إعادة التشغيل المنتظرة
+              clearRetryTimer();
 
               setIsBuffering(false);
               setShowInitialLoading(false);
