@@ -92,15 +92,17 @@ const databaseRequest = async <T>(
   ): Promise<Response> => {
     const token = await getAuthToken(forceRefresh);
 
-    // Keep the short-lived ID token out of the URL (URLs may be retained
-    // by proxies, diagnostics, and network logs). Firebase REST accepts a
-    // bearer ID token in the Authorization header.
-    const target = withQuery(url, params);
+    // Firebase Realtime Database REST requires Firebase ID tokens in
+    // the `auth` query parameter. Authorization: Bearer is for Google
+    // OAuth2 access tokens and causes 401 with Firebase ID tokens.
+    const target = withQuery(url, {
+      ...params,
+      auth: token,
+    });
     const requestOptions: RequestInit = {
       method: 'GET',
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
       },
     };
 

@@ -178,7 +178,11 @@ async function performDatabaseGet<T>(
 
   const execute = async (forceRefresh: boolean): Promise<Response> => {
     const token = await getAuthToken(forceRefresh);
-    const query = new URLSearchParams(params);
+    // RTDB REST expects Firebase ID tokens in ?auth=, not a Bearer header.
+    const query = new URLSearchParams({
+      ...params,
+      auth: token,
+    });
     const controller = new AbortController();
     const timeout = setTimeout(
       () => controller.abort(),
@@ -190,7 +194,6 @@ async function performDatabaseGet<T>(
         method: 'GET',
         headers: {
           Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         signal: controller.signal,
       });

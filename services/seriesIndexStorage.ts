@@ -101,10 +101,14 @@ async function request<T>(
 ): Promise<T> {
   const token = await assertSeriesIndexerAdmin();
 
-  const query = new URLSearchParams(params).toString();
+  // Firebase ID tokens for Realtime Database REST must be passed as auth=.
+  const query = new URLSearchParams({
+    ...params,
+    auth: token,
+  }).toString();
   const url =
     `${firebaseConfig.databaseUrl}/` +
-    `${encodePath(path)}.json${query ? `?${query}` : ''}`;
+    `${encodePath(path)}.json?${query}`;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20_000);
@@ -114,7 +118,6 @@ async function request<T>(
       method,
       signal: controller.signal,
       headers: {
-        Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
