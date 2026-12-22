@@ -45,6 +45,7 @@ import {
   flushCatalogSnapshotNow,
   readCatalogSnapshot,
   updateCatalogSnapshot,
+  writeCatalogSnapshot,
 } from '@/utils/catalogCache';
 
 type Session = {
@@ -144,9 +145,7 @@ export function AppProvider({
   const [loadingMore, setLoadingMore] =
     useState<CollectionKey | null>(null);
 
-  const [hasMore, setHasMore] = useState<
-    Record<CollectionKey, boolean>
-  >({
+  const [hasMore, setHasMore] = useState<Record<CollectionKey, boolean>>({
     channels: true,
     movies: true,
     series: true,
@@ -343,22 +342,6 @@ export function AppProvider({
     const errors: string[] = [];
 
     try {
-      const channelRequest = readChannelsByCategory(
-        INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
-        undefined,
-        categoryNames,
-      );
-
-      // نعرض القنوات فور وصولها دون انتظار الأفلام والمسلسلات.
-      channelRequest.then(
-        (page) => {
-          if (requestId === catalogRequestRef.current) {
-            setChannels(page.channels);
-          }
-        },
-        () => {},
-      );
-
       // Start independent requests together so channel loading does
       // not wait for every category name and media index.
       const [
@@ -370,7 +353,11 @@ export function AppProvider({
         readCategoryNames(),
         readXtreamConfig(),
         readLazyMediaStats(),
-        channelRequest,
+        readChannelsByCategory(
+          INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
+          undefined,
+          categoryNames,
+        ),
       ]);
 
       if (requestId !== catalogRequestRef.current) {
@@ -503,41 +490,22 @@ export function AppProvider({
         errors.push('تعذر تحميل المسلسلات');
       }
 
-      const loaded = {
-        channels: channelResult.status === 'fulfilled',
-        movies: movieResult.status === 'fulfilled',
-        series: seriesResult.status === 'fulfilled',
-      };
-      const keys = (['channels', 'movies', 'series'] as const)
-        .filter((key) => loaded[key]);
-      const cursorPatch = Object.fromEntries(
-        keys.map((key) => [key, nextCursors[key]]),
-      );
-      const hasMorePatch = Object.fromEntries(
-        keys.map((key) => [key, nextHasMore[key]]),
-      );
-
-      setCursors((previous) => ({ ...previous, ...cursorPatch }));
-      setHasMore((previous) => ({ ...previous, ...hasMorePatch }));
+      setCursors(nextCursors);
+      setHasMore(nextHasMore);
 
       setLastError(
         errors.length > 0 ? errors.join('، ') : null,
       );
 
-      // نحفظ فقط ما نجح تحميله، فيبقى الكاش السابق سليماً.
-      if (keys.length > 0) {
-        void updateCatalogSnapshot({
-          channels: loaded.channels ? nextChannels : undefined,
-          movies: loaded.movies ? nextMovies : undefined,
-          series: loaded.series ? nextSeries : undefined,
-          categoryNames:
-            categoryResult.status === 'fulfilled'
-              ? nextCategoryNames
-              : undefined,
-          cursors: cursorPatch,
-          hasMore: hasMorePatch,
-        });
-      }
+      void writeCatalogSnapshot({
+        channels: nextChannels,
+        movies: nextMovies,
+        series: nextSeries,
+        categoryNames: nextCategoryNames,
+        cursors: nextCursors,
+        hasMore: nextHasMore,
+        savedAt: Date.now(),
+      });
     } catch (error) {
       if (requestId !== catalogRequestRef.current) {
         return;
@@ -926,13 +894,7 @@ export function AppProvider({
           return;
         }
 
-        // الكاش الفارغ لا يُعتمد، بل نحمّل من جديد.
-        if (
-          snapshot &&
-          (snapshot.channels.length > 0 ||
-            snapshot.movies.length > 0 ||
-            snapshot.series.length > 0)
-        ) {
+        if (snapshot) {
           setCategoryNames(snapshot.categoryNames);
           setChannels(snapshot.channels);
           setMovies(snapshot.movies);

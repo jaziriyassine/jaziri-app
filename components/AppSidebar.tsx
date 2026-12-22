@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
+import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
 
 type Props = { active: string };
 const ITEMS = [
@@ -12,6 +13,23 @@ const ITEMS = [
   { key: 'series', label: 'TV Series', icon: 'monitor' as const, route: '/series' },
   { key: 'match-day', label: 'Sports', icon: 'activity' as const, route: '/match-day' },
 ];
+
+function SidebarItem({ item, selected }: { item: typeof ITEMS[number]; selected: boolean }) {
+  const { focused, onFocus, onBlur } = useFocusHighlight();
+  return (
+    <Pressable
+      key={item.key}
+      focusable
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onPress={() => router.push(item.route as never)}
+      style={[styles.item, selected && styles.selected, focused && styles.focused]}
+    >
+      <Feather name={item.icon} size={18} color={selected ? '#55E5F4' : '#A8B4C3'} />
+      <Text style={[styles.navText, selected && styles.selectedText]}>{item.label}</Text>
+    </Pressable>
+  );
+}
 
 export function AppSidebar({ active }: Props) {
   const colors = useColors();
@@ -32,16 +50,13 @@ export function AppSidebar({ active }: Props) {
         <Text style={styles.navText}>Search</Text>
       </Pressable>
       <View style={styles.items}>
-        {ITEMS.map(item => {
-          const selected = active === item.key || (item.key === 'channels' && active === 'guide');
-          return (
-            <Pressable key={item.key} focusable onPress={() => router.push(item.route as never)}
-              style={({ focused, pressed }) => [styles.item, selected && styles.selected, (focused || pressed) && styles.focused]}>
-              <Feather name={item.icon} size={18} color={selected ? '#55E5F4' : '#A8B4C3'} />
-              <Text style={[styles.navText, selected && styles.selectedText]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
+        {ITEMS.map(item => (
+          <SidebarItem
+            key={item.key}
+            item={item}
+            selected={active === item.key || (item.key === 'channels' && active === 'guide')}
+          />
+        ))}
       </View>
       <View style={styles.bottom}>
         <Pressable focusable onPress={() => router.push('/settings')} style={[styles.item, active === 'settings' && styles.selected]}>

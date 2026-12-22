@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/context/AppContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useColors } from '@/hooks/useColors';
+import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
 
 import {
   DEFAULT_PLAYER_SETTINGS,
@@ -44,13 +45,17 @@ function SwitchRow({
   colors,
   onPress,
 }: SwitchRowProps) {
+  const { focused, onFocus, onBlur } = useFocusHighlight();
+
   return (
     <Pressable
       focusable
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       onPress={onPress}
-      style={({ pressed, focused }) => [
+      onFocus={onFocus}
+      onBlur={onBlur}
+      style={({ pressed }) => [
         styles.settingRow,
         {
           backgroundColor: colors.card,
@@ -137,13 +142,17 @@ function OptionButton({
   colors,
   onPress,
 }: OptionProps) {
+  const { focused, onFocus, onBlur } = useFocusHighlight();
+
   return (
     <Pressable
       focusable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed, focused }) => [
+      onFocus={onFocus}
+      onBlur={onBlur}
+      style={({ pressed }) => [
         styles.option,
         {
           backgroundColor: selected ? colors.primary : colors.muted,
@@ -333,11 +342,11 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('settings')}
           onPress={() => router.back()}
-          style={({ pressed, focused }) => [
+          style={({ pressed }) => [
             styles.back,
             {
               backgroundColor: colors.card,
-              borderWidth: focused ? 2 : 0,
+              borderWidth: 0,
               borderColor: colors.accent,
             },
             pressed && styles.pressed,
@@ -686,13 +695,11 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             disabled={loading}
             onPress={() => void refreshCatalog()}
-            style={({ pressed, focused }) => [
+            style={({ pressed }) => [
               styles.link,
               {
                 backgroundColor: colors.muted,
-                borderColor: focused
-                  ? colors.accent
-                  : colors.border,
+                borderColor: colors.border,
                 flexDirection: rowDirection,
               },
               pressed && styles.pressed,
@@ -790,12 +797,10 @@ export default function SettingsScreen() {
         focusable
         accessibilityRole="button"
         onPress={confirmSignOut}
-        style={({ pressed, focused }) => [
+        style={({ pressed }) => [
           styles.logout,
           {
-            borderColor: focused
-              ? colors.accent
-              : colors.destructive,
+            borderColor: colors.destructive,
             flexDirection: rowDirection,
           },
           pressed && styles.pressed,

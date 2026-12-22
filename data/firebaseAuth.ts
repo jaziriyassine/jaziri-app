@@ -5,6 +5,9 @@ type AuthPayload = {
   idToken?: string;
   refreshToken?: string;
   expiresIn?: string;
+  id_token?: string;
+  refresh_token?: string;
+  expires_in?: string;
 };
 
 let idToken = '';

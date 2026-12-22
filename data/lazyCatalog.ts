@@ -493,7 +493,7 @@ export async function readLazyMedia(
 
   return {
     items: items.filter(
-      (item): item is Record<string, unknown> =>
+      (item): item is NonNullable<typeof item> =>
         item !== null,
     ),
     nextCursor: selectedIds.at(-1),
