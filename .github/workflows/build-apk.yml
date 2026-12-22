@@ -55,17 +55,14 @@ jobs:
             apk: jaziri-iptv-arm32.apk
 
     steps:
-      # 1. Download project
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Install pnpm BEFORE Node cache setup
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10.28.2
 
-      # 3. Setup Node.js
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -73,34 +70,26 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      # 4. Setup Java
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
-          cache-dependency-path: android/**/*.gradle*
 
-      # 5. Verify tools
       - name: Verify build tools
         run: |
           set -e
           node --version
           pnpm --version
           java -version
-
           test "$(pnpm --version)" = "10.28.2"
 
-      # 6. Install dependencies
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # 7. TypeScript validation
       - name: TypeScript validation
         run: pnpm run typecheck
 
-      # 8. Firebase environment
       - name: Configure Firebase environment
         shell: bash
         env:
@@ -108,7 +97,6 @@ jobs:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
           SPORTMONKS_API_TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
-
         run: |
           set -euo pipefail
 
@@ -130,32 +118,26 @@ jobs:
           {
             printf 'EXPO_PUBLIC_FIREBASE_DATABASE_URL=%s\n' "$FIREBASE_DATABASE_URL"
             printf 'EXPO_PUBLIC_FIREBASE_API_KEY=%s\n' "$FIREBASE_API_KEY"
-            printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID"
+            printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID'
 
             if [ -n "$SPORTMONKS_API_TOKEN" ]; then
               printf 'EXPO_PUBLIC_SPORTMONKS_API_TOKEN=%s\n' "$SPORTMONKS_API_TOKEN"
             fi
           } > .env
 
-      # 9. Validate Expo configuration
       - name: Validate Expo configuration
         run: pnpm exec expo config --type public
 
-      # 10. Generate Android project
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android --no-install
 
-      # 11. Ensure Android SDK requirements
       - name: Verify Android project
         run: |
           set -euo pipefail
-
           test -f android/gradlew
           chmod +x android/gradlew
-
           echo "Android project generated successfully"
 
-      # 12. Build APK
       - name: Build release APK
         run: |
           set -euo pipefail
@@ -167,7 +149,6 @@ jobs:
             --stacktrace \
             -PreactNativeArchitectures=${{ matrix.abi }}
 
-      # 13. Verify APK
       - name: Verify APK
         run: |
           set -euo pipefail
@@ -180,12 +161,9 @@ jobs:
           fi
 
           mkdir -p dist
-
           cp "$APK" "dist/${{ matrix.apk }}"
-
           ls -lh dist/
 
-      # 14. Upload APK
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -194,7 +172,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # 15. Cleanup environment
       - name: Cleanup
         if: always()
         run: |
