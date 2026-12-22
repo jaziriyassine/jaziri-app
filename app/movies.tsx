@@ -3,7 +3,6 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 
@@ -108,7 +107,6 @@ export default function MoviesScreen() {
   const [genre, setGenre] = useState('الكل');
 
   const grid = useFocusGrid('movies-grid');
-  const lastLoadLength = useRef(0);
 
   useGlobalRemoteShortcuts();
 
@@ -159,37 +157,29 @@ export default function MoviesScreen() {
 
   const posterSize = width >= 900 ? 'large' : 'medium';
 
-  const requestMore = useCallback(
-    (force = false) => {
-      if (
-        loading ||
-        loadingMore ||
-        normalizedQuery ||
-        !hasMore.movies ||
-        movies.length === 0
-      ) {
-        return;
-      }
+  const requestMore = useCallback(() => {
+    if (
+      loading ||
+      loadingMore ||
+      normalizedQuery ||
+      !hasMore.movies ||
+      movies.length === 0
+    ) {
+      return;
+    }
 
-      if (
-        !force &&
-        lastLoadLength.current === movies.length
-      ) {
-        return;
-      }
-
-      lastLoadLength.current = movies.length;
-      void loadMore('movies');
-    },
-    [
-      hasMore.movies,
-      loadMore,
-      loading,
-      loadingMore,
-      normalizedQuery,
-      movies.length,
-    ]
-  );
+    // AppContext يمنع الطلبات المتزامنة بقفل loadingMoreRef.
+    // لا نستخدم طول القائمة لمنع التكرار، لأن فشل الطلب قد
+    // يترك الطول ثابتاً ويمنع FlatList من إعادة المحاولة.
+    void loadMore('movies');
+  }, [
+    hasMore.movies,
+    loadMore,
+    loading,
+    loadingMore,
+    normalizedQuery,
+    movies.length,
+  ]);
 
   if (booting || !session) {
     return (
@@ -378,7 +368,7 @@ export default function MoviesScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScrollBeginDrag={Keyboard.dismiss}
-        onEndReached={() => requestMore(false)}
+        onEndReached={requestMore}
         onEndReachedThreshold={0.45}
         removeClippedSubviews
         windowSize={7}
@@ -398,7 +388,7 @@ export default function MoviesScreen() {
           !loading &&
           !normalizedQuery ? (
             <Pressable
-              onPress={() => requestMore(true)}
+              onPress={requestMore}
               focusable
               style={[
                 styles.more,

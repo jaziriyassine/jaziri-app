@@ -3,7 +3,6 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from 'react';
 
@@ -108,7 +107,6 @@ export default function SeriesScreen() {
   const [genre, setGenre] = useState('الكل');
 
   const grid = useFocusGrid('series-grid');
-  const lastLoadLength = useRef(0);
 
   useGlobalRemoteShortcuts();
 
@@ -159,37 +157,29 @@ export default function SeriesScreen() {
 
   const posterSize = width >= 900 ? 'large' : 'medium';
 
-  const requestMore = useCallback(
-    (force = false) => {
-      if (
-        loading ||
-        loadingMore ||
-        normalizedQuery ||
-        !hasMore.series ||
-        series.length === 0
-      ) {
-        return;
-      }
+  const requestMore = useCallback(() => {
+    if (
+      loading ||
+      loadingMore ||
+      normalizedQuery ||
+      !hasMore.series ||
+      series.length === 0
+    ) {
+      return;
+    }
 
-      if (
-        !force &&
-        lastLoadLength.current === series.length
-      ) {
-        return;
-      }
-
-      lastLoadLength.current = series.length;
-      void loadMore('series');
-    },
-    [
-      hasMore.series,
-      loadMore,
-      loading,
-      loadingMore,
-      normalizedQuery,
-      series.length,
-    ]
-  );
+    // AppContext يمنع الطلبات المتزامنة بقفل loadingMoreRef.
+    // لا نستخدم طول القائمة لمنع التكرار، لأن فشل الطلب قد
+    // يترك الطول ثابتاً ويمنع FlatList من إعادة المحاولة.
+    void loadMore('series');
+  }, [
+    hasMore.series,
+    loadMore,
+    loading,
+    loadingMore,
+    normalizedQuery,
+    series.length,
+  ]);
 
   if (booting || !session) {
     return (
@@ -378,7 +368,7 @@ export default function SeriesScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         onScrollBeginDrag={Keyboard.dismiss}
-        onEndReached={() => requestMore(false)}
+        onEndReached={requestMore}
         onEndReachedThreshold={0.45}
         removeClippedSubviews
         windowSize={7}
@@ -398,7 +388,7 @@ export default function SeriesScreen() {
           !loading &&
           !normalizedQuery ? (
             <Pressable
-              onPress={() => requestMore(true)}
+              onPress={requestMore}
               focusable
               style={[
                 styles.more,
