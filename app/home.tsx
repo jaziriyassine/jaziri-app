@@ -1,4 +1,3 @@
-
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
@@ -54,7 +53,6 @@ export default function HomeScreen() {
     loading,
     lastError,
     refreshCatalog,
-    loadAll,
     signOut,
   } = useApp();
 
@@ -236,10 +234,7 @@ export default function HomeScreen() {
         <View style={pad}>
           <SectionTitle
             title="القنوات المباشرة"
-            onPress={() => {
-              void loadAll('channels');
-              router.push('/channels');
-            }}
+            onPress={() => router.push('/channels')}
           />
           <FlatList
             data={channels.slice(0, 12)}

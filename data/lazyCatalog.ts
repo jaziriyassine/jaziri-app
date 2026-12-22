@@ -1,4 +1,3 @@
-
 import { firebaseConfig, isFirebaseConfigured } from '@/config/firebase';
 import { getAuthToken } from '@/data/firebaseAuth';
 
@@ -40,16 +39,33 @@ const COLLECTION_PATHS: Record<'movies' | 'series', string> = {
 };
 
 const PAGE_CURSOR_PREFIX = 'lazy-v1';
+const REQUEST_TIMEOUT_MS = 20000;
+const CACHE_TTL_MS = 45000;
+const DETAIL_CONCURRENCY = 16;
+const MAX_CACHE_ENTRIES = 180;
 
-const encodePath = (path: string) =>
-  path
-    .split('/')
-    .map(encodeURIComponent)
-    .join('/');
+type CacheEntry = {
+  value: unknown;
+  expiresAt: number;
+};
 
-function isObject(
-  value: unknown,
-): value is Record<string, unknown> {
+const responseCache = new Map<string, CacheEntry>();
+const pendingRequests = new Map<string, Promise<unknown>>();
+
+let statsCache: {
+  value: {
+    movies: LazyCollectionStats;
+    series: LazyCollectionStats;
+  };
+  expiresAt: number;
+} | null = null;
+
+let statsRequest: Promise<{
+  movies: LazyCollectionStats;
+  series: LazyCollectionStats;
+}> | null = null;
+
+function isObject(value: unknown): value is Record<string, unknown> {
   return (
     value !== null &&
     typeof value === 'object' &&
@@ -64,7 +80,9 @@ function numericSort(keys: string[]): string[] {
 
     if (
       Number.isFinite(left) &&
-      Number.isFinite(right)
+      Number.isFinite(right) &&
+      a.trim() !== '' &&
+      b.trim() !== ''
     ) {
       return left - right;
     }
@@ -73,10 +91,20 @@ function numericSort(keys: string[]): string[] {
   });
 }
 
+function compareFirebaseKeys(a: string, b: string): number {
+  const left = Number(a);
+  const right = Number(b);
+  const leftNumeric = a.trim() !== '' && Number.isFinite(left);
+  const rightNumeric = b.trim() !== '' && Number.isFinite(right);
+
+  if (leftNumeric && rightNumeric) return left - right;
+  if (leftNumeric) return -1;
+  if (rightNumeric) return 1;
+  return a.localeCompare(b);
+}
+
 function firebaseKeySort(keys: string[]): string[] {
-  return [...keys].sort((a, b) =>
-    a.localeCompare(b),
-  );
+  return [...keys].sort(compareFirebaseKeys);
 }
 
 function countKeys(value: unknown): number {
@@ -91,15 +119,55 @@ function countKeys(value: unknown): number {
   return 0;
 }
 
-/**
- * طلب Firebase مع:
- * - مهلة زمنية.
- * - تجديد Token عند 401 أو 403.
- * - إعادة المحاولة مرة واحدة فقط.
- */
-async function databaseGet<T>(
+function encodePath(path: string): string {
+  return path
+    .split('/')
+    .map(encodeURIComponent)
+    .join('/');
+}
+
+function makeCacheKey(
   path: string,
-  params: Record<string, string> = {},
+  params: Record<string, string>,
+): string {
+  const query = Object.entries(params)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join('&');
+
+  return `${path}?${query}`;
+}
+
+function isCacheable(
+  path: string,
+  params: Record<string, string>,
+): boolean {
+  return (
+    params.shallow === 'true' ||
+    path.startsWith('catalog_index/')
+  );
+}
+
+function putCache(key: string, value: unknown): void {
+  // نحافظ على حجم الكاش محدوداً حتى لا تتراكم صفحات كثيرة في الذاكرة.
+  if (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey) responseCache.delete(oldestKey);
+  }
+
+  responseCache.set(key, {
+    value,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function performDatabaseGet<T>(
+  path: string,
+  params: Record<string, string>,
 ): Promise<T> {
   if (!isFirebaseConfigured()) {
     throw new Error('Firebase غير مهيأ.');
@@ -107,85 +175,135 @@ async function databaseGet<T>(
 
   const url = `${DATABASE_URL}/${encodePath(path)}.json`;
 
-  const execute = async (
-    forceRefresh: boolean,
-  ): Promise<Response> => {
+  const execute = async (forceRefresh: boolean): Promise<Response> => {
     const token = await getAuthToken(forceRefresh);
-
-    const query = new URLSearchParams({
-      ...params,
-      auth: token,
-    });
-
+    const query = new URLSearchParams(params);
     const controller = new AbortController();
-
     const timeout = setTimeout(
       () => controller.abort(),
-      20000,
+      REQUEST_TIMEOUT_MS,
     );
 
     try {
-      return await fetch(
-        `${url}?${query.toString()}`,
-        {
-          method: 'GET',
-          signal: controller.signal,
+      return await fetch(`${url}?${query.toString()}`, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
         },
-      );
+        signal: controller.signal,
+      });
     } finally {
       clearTimeout(timeout);
     }
   };
 
-  let response = await execute(false);
+  let response: Response;
 
-  if (
-    response.status === 401 ||
-    response.status === 403
-  ) {
+  try {
+    response = await execute(false);
+  } catch {
+    await delay(300);
+    response = await execute(false);
+  }
+
+  if (response.status === 401 || response.status === 403) {
     response = await execute(true);
   }
 
   if (!response.ok) {
     const message = await response.text();
-
-    throw new Error(
-      `Firebase ${response.status}: ${message}`,
-    );
+    throw new Error(`Firebase ${response.status}: ${message}`);
   }
 
   return (await response.json()) as T;
 }
 
 /**
- * إحصائيات القنوات.
- * أسماء الفئات وعدد القنوات فقط.
- * لا يتم تحميل روابط البث.
+ * قراءة Firebase مع كاش قصير للبيانات الثابتة ودمج الطلبات المتزامنة.
+ * لا نخزّن تفاصيل تشغيل الأفلام أو الحلقات في هذا الكاش.
  */
+async function databaseGet<T>(
+  path: string,
+  params: Record<string, string> = {},
+): Promise<T> {
+  const cacheable = isCacheable(path, params);
+  const cacheKey = makeCacheKey(path, params);
+
+  if (cacheable) {
+    const cached = responseCache.get(cacheKey);
+
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.value as T;
+    }
+
+    if (cached) responseCache.delete(cacheKey);
+
+    const pending = pendingRequests.get(cacheKey);
+    if (pending) return pending as Promise<T>;
+  }
+
+  const request = performDatabaseGet<T>(path, params);
+
+  if (cacheable) {
+    pendingRequests.set(cacheKey, request);
+  }
+
+  try {
+    const value = await request;
+
+    if (cacheable) {
+      putCache(cacheKey, value);
+    }
+
+    return value;
+  } finally {
+    if (cacheable) {
+      pendingRequests.delete(cacheKey);
+    }
+  }
+}
+
+async function mapWithConcurrency<T, R>(
+  values: T[],
+  concurrency: number,
+  mapper: (value: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(values.length);
+  const workerCount = Math.min(
+    Math.max(1, concurrency),
+    values.length,
+  );
+
+  let nextIndex = 0;
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= values.length) return;
+
+        results[index] = await mapper(values[index], index);
+      }
+    }),
+  );
+
+  return results;
+}
+
+/** إحصائيات القنوات: أسماء الفئات وأعدادها فقط. */
 async function readChannelStats(): Promise<LazyCollectionStats> {
-  const categoryKeys = await databaseGet<
-    Record<string, unknown> | null
-  >(
+  const categoryKeys = await databaseGet<Record<string, unknown> | null>(
     'channels_by_category/categories',
     { shallow: 'true' },
   );
 
-  const ids = numericSort(
-    Object.keys(categoryKeys ?? {}),
-  );
-
+  const ids = numericSort(Object.keys(categoryKeys ?? {}));
   const categories: LazyCategory[] = [];
-  const BATCH_SIZE = 8;
+  const BATCH_SIZE = 10;
 
-  for (
-    let offset = 0;
-    offset < ids.length;
-    offset += BATCH_SIZE
-  ) {
-    const batch = ids.slice(
-      offset,
-      offset + BATCH_SIZE,
-    );
+  for (let offset = 0; offset < ids.length; offset += BATCH_SIZE) {
+    const batch = ids.slice(offset, offset + BATCH_SIZE);
 
     const results = await Promise.all(
       batch.map(async (id) => {
@@ -193,7 +311,6 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
           databaseGet<string | null>(
             `channels_by_category/categories/${id}/name`,
           ).catch(() => null),
-
           databaseGet<Record<string, unknown> | null>(
             `channels_by_category/categories/${id}/channels`,
             { shallow: 'true' },
@@ -215,34 +332,19 @@ async function readChannelStats(): Promise<LazyCollectionStats> {
   }
 
   return {
-    total: categories.reduce(
-      (sum, category) => sum + category.count,
-      0,
-    ),
+    total: categories.reduce((sum, category) => sum + category.count, 0),
     categories,
   };
 }
 
-/**
- * إحصائيات الأفلام والمسلسلات.
- * يعتمد على catalog_index عندما يكون موجوداً.
- *
- * عند عدم وجود الفهرس:
- * يقرأ مفاتيح العقدة الأصلية فقط باستخدام shallow.
- */
+/** إحصائيات الأفلام والمسلسلات مع دعم الفهرس القديم. */
 async function readMediaStats(
   collection: 'movies' | 'series',
 ): Promise<LazyCollectionStats> {
   const index = await databaseGet<
-    Record<
-      string,
-      { name?: string; count?: number } | number | null
-    > | null
-  >(
-    INDEX_PATHS[collection],
-  ).catch(() => null);
+    Record<string, { name?: string; count?: number } | number | null> | null
+  >(INDEX_PATHS[collection]).catch(() => null);
 
-  // The category index is sufficient in the normal case.
   const rootKeys = index && Object.keys(index).length > 0
     ? null
     : await databaseGet<Record<string, unknown> | null>(
@@ -250,70 +352,69 @@ async function readMediaStats(
         { shallow: 'true' },
       );
 
-  const categories: LazyCategory[] = Object.entries(
-    index ?? {},
-  )
+  const categories: LazyCategory[] = Object.entries(index ?? {})
     .filter(([, value]) => value !== null)
     .map(([id, value]) => {
       if (typeof value === 'number') {
-        return {
-          id,
-          name: id,
-          count: value,
-        };
+        return { id, name: id, count: value };
       }
 
       return {
         id,
-        name:
-          typeof value?.name === 'string'
-            ? value.name
-            : id,
-        count:
-          typeof value?.count === 'number'
-            ? value.count
-            : 0,
+        name: typeof value?.name === 'string' ? value.name : id,
+        count: typeof value?.count === 'number' ? value.count : 0,
       };
     })
-    .sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
+    .sort((a, b) => a.name.localeCompare(b.name));
 
-  const total = categories.length
-    ? categories.reduce(
-        (sum, category) => sum + category.count,
-        0,
-      )
+  const total = categories.length > 0
+    ? categories.reduce((sum, category) => sum + category.count, 0)
     : countKeys(rootKeys);
 
   return {
     total,
-    categories:
-      categories.length > 0
-        ? categories
-        : [
-            {
-              id: 'all',
-              name: 'الكل',
-              count: total,
-            },
-          ],
+    categories: categories.length > 0
+      ? categories
+      : [{ id: 'all', name: 'الكل', count: total }],
   };
 }
 
-/**
- * إحصائيات المكتبة.
- */
-export async function readLazyMediaStats(): Promise<{
+/** إحصائيات الأفلام والمسلسلات مع منع الطلبات المكررة. */
+export async function readLazyMediaStats(
+  forceRefresh = false,
+): Promise<{
   movies: LazyCollectionStats;
   series: LazyCollectionStats;
 }> {
-  const [movies, series] = await Promise.all([
+  if (
+    !forceRefresh &&
+    statsCache &&
+    statsCache.expiresAt > Date.now()
+  ) {
+    return statsCache.value;
+  }
+
+  if (!forceRefresh && statsRequest) {
+    return statsRequest;
+  }
+
+  statsRequest = Promise.all([
     readMediaStats('movies'),
     readMediaStats('series'),
-  ]);
+  ]).then(([movies, series]) => {
+    const value = { movies, series };
+    statsCache = {
+      value,
+      expiresAt: Date.now() + CACHE_TTL_MS,
+    };
+    return value;
+  });
 
-  return { movies, series };
+  try {
+    return await statsRequest;
+  } finally {
+    statsRequest = null;
+  }
 }
 
 export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
@@ -329,9 +430,7 @@ export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
   };
 }
 
-/**
- * تحميل صفحة من القنوات داخل فئة واحدة.
- */
+/** تحميل صفحة من القنوات داخل فئة واحدة. */
 export async function readLazyChannels(
   categoryId: string,
   limit = 40,
@@ -339,7 +438,7 @@ export async function readLazyChannels(
 ): Promise<LazyPage<Record<string, unknown>>> {
   const params: Record<string, string> = {
     orderBy: '"$key"',
-    limitToFirst: String(limit + 1),
+    limitToFirst: String(limit + (cursor ? 2 : 1)),
   };
 
   if (cursor) {
@@ -353,50 +452,24 @@ export async function readLazyChannels(
     params,
   );
 
-  const entries = firebaseKeySort(
-    Object.keys(payload ?? {}),
-  )
-    .map((id) => [id, payload?.[id]] as const)
-    .filter(
-      (
-        entry,
-      ): entry is readonly [
-        string,
-        Record<string, unknown>,
-      ] => isObject(entry[1]),
-    );
+  const entries = Object.entries(payload ?? {})
+    .filter(([id, value]) => id !== cursor && isObject(value))
+    .sort(([a], [b]) => compareFirebaseKeys(a, b));
 
-  const fresh = cursor
-    ? entries.filter(([id]) => id !== cursor)
-    : entries;
-
-  const hasMore = fresh.length > limit;
-  const selected = fresh.slice(0, limit);
+  const hasMore = entries.length > limit;
+  const selected = entries.slice(0, limit);
 
   return {
-    items: selected.map(([id, value]) => ({
-      id,
-      ...value,
-    })),
+    items: selected.map(([id, value]) => ({ id, ...value })),
     nextCursor: selected.at(-1)?.[0],
     hasMore,
   };
 }
 
 /**
- * تحميل صفحة من الأفلام أو المسلسلات داخل فئة واحدة.
- *
- * إذا كانت الفئة all:
- * نقرأ المفاتيح من العقدة الأصلية مباشرة.
- *
- * إذا كانت فئة عادية:
- * نقرأ المعرفات من catalog_index.
- *
- * المسلسلات:
- * نقرأ info فقط ولا نقرأ الحلقات.
- *
- * الأفلام:
- * نقرأ بيانات الفيلم من movies/{id}.
+ * تحميل صفحة من الأفلام أو المسلسلات.
+ * قيمة true في الفهرس تعني أن التفاصيل تُقرأ من العقدة الأصلية.
+ * ويمكن للفهرس مستقبلاً تخزين بيانات البطاقة المختصرة لتقليل الطلبات.
  */
 export async function readLazyMedia(
   collection: 'movies' | 'series',
@@ -405,109 +478,107 @@ export async function readLazyMedia(
   cursor?: string,
 ): Promise<LazyPage<Record<string, unknown>>> {
   const path = COLLECTION_PATHS[collection];
-
-  let ids: string[];
+  let selectedIds: string[] = [];
+  let indexValues = new Map<string, unknown>();
+  let hasMore = false;
 
   if (categoryId === 'all') {
-    // لا ننزل بيانات الأفلام أو المسلسلات كاملة.
-    // نطلب أسماء المفاتيح فقط.
-    const rootKeys = await databaseGet<
-      Record<string, unknown> | null
-    >(
+    const rootKeys = await databaseGet<Record<string, unknown> | null>(
       path,
       { shallow: 'true' },
     );
 
-    ids = numericSort(
-      Object.keys(rootKeys ?? {}),
-    );
+    let ids = numericSort(Object.keys(rootKeys ?? {}));
 
     if (cursor) {
       const cursorIndex = ids.indexOf(cursor);
-
       if (cursorIndex >= 0) {
         ids = ids.slice(cursorIndex + 1);
       } else {
+        const cursorNumber = Number(cursor);
         ids = ids.filter((id) => {
-          const a = Number(id);
-          const b = Number(cursor);
-
-          if (
-            Number.isFinite(a) &&
-            Number.isFinite(b)
-          ) {
-            return a > b;
+          const idNumber = Number(id);
+          if (Number.isFinite(idNumber) && Number.isFinite(cursorNumber)) {
+            return idNumber > cursorNumber;
           }
-
           return id.localeCompare(cursor) > 0;
         });
       }
     }
-  } else {
-    const idsPayload = await databaseGet<
-      Record<string, boolean | null> | null
-    >(
-      `catalog_index/${collection}/items/${categoryId}`,
-      {
-        orderBy: '"$key"',
-        limitToFirst: String(limit + 1),
-        ...(cursor
-          ? { startAt: JSON.stringify(cursor) }
-          : {}),
-      },
-    );
 
-    ids = firebaseKeySort(
-      Object.keys(idsPayload ?? {}).filter(
-        (id) => idsPayload?.[id] === true,
-      ),
-    );
+    hasMore = ids.length > limit;
+    selectedIds = ids.slice(0, limit);
+  } else {
+    const params: Record<string, string> = {
+      orderBy: '"$key"',
+      limitToFirst: String(limit + (cursor ? 2 : 1)),
+    };
 
     if (cursor) {
-      ids = ids.filter((id) => id !== cursor);
+      params.startAt = JSON.stringify(cursor);
     }
-  }
 
-  const hasMore = ids.length > limit;
-  const selectedIds = ids.slice(0, limit);
+    const idsPayload = await databaseGet<Record<string, unknown> | null>(
+      `catalog_index/${collection}/items/${categoryId}`,
+      params,
+    );
+
+    const entries = Object.entries(idsPayload ?? {})
+      .filter(([id, value]) => id !== cursor && value !== null && value !== false)
+      .sort(([a], [b]) => compareFirebaseKeys(a, b));
+
+    hasMore = entries.length > limit;
+    const selected = entries.slice(0, limit);
+    selectedIds = selected.map(([id]) => id);
+    indexValues = new Map(selected.map(([id, value]) => [id, value]));
+  }
 
   const items = await mapWithConcurrency(
     selectedIds,
-    16,
+    DETAIL_CONCURRENCY,
     async (id) => {
-      if (collection === 'series') {
-        const info = await databaseGet<
-          Record<string, unknown> | null
-        >(`${path}/${id}/info`).catch(() => null);
+      const indexedValue = indexValues.get(id);
 
+      if (collection === 'series' && isObject(indexedValue)) {
+        if (isObject(indexedValue.info)) {
+          return { id, ...indexedValue };
+        }
+
+        return {
+          id,
+          info: indexedValue,
+          genre: indexedValue.genre,
+        };
+      }
+
+      if (collection === 'movies' && isObject(indexedValue)) {
+        return { id, ...indexedValue };
+      }
+
+      if (collection === 'series') {
+        const info = await databaseGet<Record<string, unknown> | null>(
+          `${path}/${id}/info`,
+        );
         return info ? { id, info } : null;
       }
 
-      const item = await databaseGet<
-        Record<string, unknown> | null
-      >(`${path}/${id}`).catch(() => null);
-
+      const item = await databaseGet<Record<string, unknown> | null>(
+        `${path}/${id}`,
+      );
       return item ? { id, ...item } : null;
     },
   );
 
   return {
     items: items.filter(
-      (item): item is NonNullable<typeof item> =>
-        item !== null,
+      (item): item is NonNullable<typeof item> => item !== null,
     ),
     nextCursor: selectedIds.at(-1),
     hasMore,
   };
 }
 
-/**
- * إنشاء Cursor مركب للفئات المتعددة.
- *
- * يحفظ:
- * - رقم الفئة الحالية.
- * - آخر عنصر تم تحميله داخل الفئة.
- */
+/** إنشاء Cursor مركب للفئات المتعددة. */
 function createMediaCursor(
   categoryIndex: number,
   itemCursor?: string,
@@ -519,87 +590,35 @@ function createMediaCursor(
   ].join(':');
 }
 
-function parseMediaCursor(
-  cursor?: string,
-): {
+function parseMediaCursor(cursor?: string): {
   categoryIndex: number;
   itemCursor?: string;
 } {
-  if (!cursor) {
-    return {
-      categoryIndex: 0,
-    };
-  }
+  if (!cursor) return { categoryIndex: 0 };
 
   const parts = cursor.split(':');
-
-  if (
-    parts.length !== 3 ||
-    parts[0] !== PAGE_CURSOR_PREFIX
-  ) {
-    return {
-      categoryIndex: 0,
-    };
+  if (parts.length !== 3 || parts[0] !== PAGE_CURSOR_PREFIX) {
+    return { categoryIndex: 0 };
   }
 
   const categoryIndex = Number(parts[1]);
-
-  if (
-    !Number.isInteger(categoryIndex) ||
-    categoryIndex < 0
-  ) {
-    return {
-      categoryIndex: 0,
-    };
+  if (!Number.isInteger(categoryIndex) || categoryIndex < 0) {
+    return { categoryIndex: 0 };
   }
 
   let itemCursor: string | undefined;
-
   try {
-    itemCursor =
-      decodeURIComponent(parts[2]) || undefined;
+    itemCursor = decodeURIComponent(parts[2]) || undefined;
   } catch {
     itemCursor = undefined;
   }
 
-  return {
-    categoryIndex,
-    itemCursor,
-  };
-}
-
-async function mapWithConcurrency<T, R>(
-  values: T[],
-  concurrency: number,
-  mapper: (value: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(values.length);
-  const workerCount = Math.min(
-    Math.max(1, concurrency),
-    values.length,
-  );
-  let nextIndex = 0;
-
-  await Promise.all(
-    Array.from({ length: workerCount }, async () => {
-      while (true) {
-        const index = nextIndex++;
-        if (index >= values.length) return;
-        results[index] = await mapper(values[index], index);
-      }
-    }),
-  );
-
-  return results;
+  return { categoryIndex, itemCursor };
 }
 
 /**
  * تحميل صفحة من جميع الفئات.
- *
- * - ينتقل تلقائياً إلى الفئة التالية.
- * - يحفظ مؤشر كل صفحة.
- * - لا يكرر آخر عنصر بين الصفحات.
- * - لا يحمل حلقات المسلسلات.
+ * يحتفظ بمؤشر الفئة والعنصر، ولا يحمّل حلقات المسلسلات.
  */
 export async function readLazyMediaPage(
   collection: 'movies' | 'series',
@@ -608,7 +627,6 @@ export async function readLazyMediaPage(
   cursor?: string,
 ): Promise<LazyPage<Record<string, unknown>>> {
   const pageSize = Math.max(1, limit);
-
   const validCategories = categories.filter(
     (category) =>
       category &&
@@ -617,10 +635,8 @@ export async function readLazyMediaPage(
   );
 
   const parsed = parseMediaCursor(cursor);
-
   let categoryIndex = parsed.categoryIndex;
   let itemCursor = parsed.itemCursor;
-
   const items: Record<string, unknown>[] = [];
 
   while (
@@ -628,7 +644,6 @@ export async function readLazyMediaPage(
     items.length < pageSize
   ) {
     const category = validCategories[categoryIndex];
-
     const remaining = pageSize - items.length;
 
     const page = await readLazyMedia(
@@ -643,21 +658,16 @@ export async function readLazyMediaPage(
     if (page.hasMore && page.nextCursor) {
       return {
         items,
-        nextCursor: createMediaCursor(
-          categoryIndex,
-          page.nextCursor,
-        ),
+        nextCursor: createMediaCursor(categoryIndex, page.nextCursor),
         hasMore: true,
       };
     }
 
-    // انتهت الفئة الحالية.
     categoryIndex += 1;
     itemCursor = undefined;
   }
 
-  const hasMore =
-    categoryIndex < validCategories.length;
+  const hasMore = categoryIndex < validCategories.length;
 
   return {
     items,

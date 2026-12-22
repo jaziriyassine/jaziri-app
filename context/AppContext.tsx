@@ -1,3 +1,4 @@
+
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import React, {
@@ -92,14 +93,14 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 const SESSION_KEY = 'jaziri-session';
 
-const INITIAL_SERIES_PAGE_SIZE = 40;
-const INITIAL_MOVIES_PAGE_SIZE = 60;
+const INITIAL_SERIES_PAGE_SIZE = 24;
+const INITIAL_MOVIES_PAGE_SIZE = 24;
 
-const INITIAL_CHANNEL_CATEGORY_PAGE_SIZE = 18;
+const INITIAL_CHANNEL_CATEGORY_PAGE_SIZE = 24;
 
-const CHANNEL_PAGE_SIZE = 12;
-const MOVIES_PAGE_SIZE = 100;
-const SERIES_PAGE_SIZE = 100;
+const CHANNEL_PAGE_SIZE = 40;
+const MOVIES_PAGE_SIZE = 48;
+const SERIES_PAGE_SIZE = 48;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -144,7 +145,9 @@ export function AppProvider({
   const [loadingMore, setLoadingMore] =
     useState<CollectionKey | null>(null);
 
-  const [hasMore, setHasMore] = useState<Record<CollectionKey, boolean>>({
+  const [hasMore, setHasMore] = useState<
+    Record<CollectionKey, boolean>
+  >({
     channels: true,
     movies: true,
     series: true,
@@ -304,7 +307,6 @@ export function AppProvider({
    */
   const refreshCatalog = async () => {
     const requestId = catalogRequestRef.current + 1;
-
     catalogRequestRef.current = requestId;
 
     setLoading(true);
@@ -339,164 +341,205 @@ export function AppProvider({
     }
 
     const errors: string[] = [];
+    const isCurrentRequest = () =>
+      requestId === catalogRequestRef.current;
 
-    try {
-      // Start independent requests together so channel loading does
-      // not wait for every category name and media index.
-      const [
-        categoryResult,
-        xtreamResult,
-        statsResult,
-        channelResult,
-      ] = await Promise.allSettled([
-        readCategoryNames(),
-        readXtreamConfig(),
-        readLazyMediaStats(),
-        readChannelsByCategory(
+    let nextCategoryNames = categoryNames;
+    let nextChannels = channels;
+    let nextMovies = movies;
+    let nextSeries = series;
+
+    const nextCursors = { ...cursors };
+    const nextHasMore = { ...hasMore };
+
+    const reportError = (message: string) => {
+      errors.push(message);
+      if (isCurrentRequest()) {
+        setLastError(errors.join('، '));
+      }
+    };
+
+    // كل مسار تحميل يعمل مستقلاً؛ لا ننتظر إعدادات Xtream أو أسماء
+    // الفئات حتى نعرض أول دفعة من القنوات والأفلام والمسلسلات.
+    const channelsTask = (async () => {
+      try {
+        const page = await readChannelsByCategory(
           INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
           undefined,
           categoryNames,
-        ),
-      ]);
+        );
 
-      if (requestId !== catalogRequestRef.current) {
-        return;
-      }
-
-      const nextCategoryNames =
-        categoryResult.status === 'fulfilled'
-          ? categoryResult.value
-          : categoryNames;
-
-      if (categoryResult.status === 'rejected') {
-        errors.push('تعذر تحميل أسماء الفئات');
-      }
-
-      const xtreamConfig =
-        xtreamResult.status === 'fulfilled'
-          ? xtreamResult.value
-          : null;
-
-      if (xtreamResult.status === 'rejected') {
-        errors.push('تعذر تحميل إعدادات Xtream');
-      }
-
-      if (statsResult.status === 'fulfilled') {
-        mediaCategoriesRef.current = {
-          movies: statsResult.value.movies.categories,
-          series: statsResult.value.series.categories,
-        };
-      } else {
-        errors.push('تعذر تحميل فهرس الأفلام والمسلسلات');
-      }
-
-      const [
-        movieResult,
-        seriesResult,
-      ] = await Promise.allSettled([
-        statsResult.status === 'fulfilled'
-          ? readLazyMediaPage(
-              'movies',
-              statsResult.value.movies.categories,
-              INITIAL_MOVIES_PAGE_SIZE,
-            )
-          : Promise.reject(
-              new Error('فهرس الأفلام غير متاح'),
-            ),
-
-        statsResult.status === 'fulfilled'
-          ? readLazyMediaPage(
-              'series',
-              statsResult.value.series.categories,
-              INITIAL_SERIES_PAGE_SIZE,
-            )
-          : Promise.reject(
-              new Error('فهرس المسلسلات غير متاح'),
-            ),
-      ]);
-
-      if (requestId !== catalogRequestRef.current) {
-        return;
-      }
-
-      const nextCursors = {
-        channels: undefined as string | undefined,
-        movies: undefined as string | undefined,
-        series: undefined as string | undefined,
-      };
-
-      const nextHasMore = {
-        channels: false,
-        movies: false,
-        series: false,
-      };
-
-      let nextChannels = channels;
-      let nextMovies = movies;
-      let nextSeries = series;
-
-      if (categoryResult.status === 'fulfilled') {
-        setCategoryNames(nextCategoryNames);
-      }
-
-      if (channelResult.status === 'fulfilled') {
-        const page = channelResult.value;
+        if (!isCurrentRequest()) return;
 
         nextChannels = page.channels;
         nextCursors.channels = page.nextCategory;
         nextHasMore.channels = page.hasMoreCategories;
 
         setChannels(nextChannels);
-      } else {
-        errors.push('تعذر تحميل القنوات');
-      }
-
-      if (movieResult.status === 'fulfilled') {
-        const page = movieResult.value;
-
-        nextMovies = page.items.map((item) =>
-          mapMovie(item as Record<string, unknown> & {
-            id: string;
-          }),
+        setCursors((current) => ({
+          ...current,
+          channels: page.nextCategory,
+        }));
+        setHasMore((current) => ({
+          ...current,
+          channels: page.hasMoreCategories,
+        }));
+      } catch (error) {
+        if (!isCurrentRequest()) return;
+        reportError(
+          error instanceof Error
+            ? `القنوات: ${error.message}`
+            : 'تعذر تحميل القنوات.',
         );
-
-        nextCursors.movies = page.nextCursor;
-        nextHasMore.movies = page.hasMore;
-
-        setMovies(nextMovies);
-      } else {
-        errors.push('تعذر تحميل الأفلام');
       }
+    })();
 
-      if (seriesResult.status === 'fulfilled') {
-        const page = seriesResult.value;
+    const categoriesTask = (async () => {
+      try {
+        const names = await readCategoryNames();
+        if (!isCurrentRequest()) return;
 
-        nextSeries = page.items.map((item) =>
-          mapSeries(
-            item as Record<string, unknown> & {
-              id: string;
-            },
-            xtreamConfig ?? undefined,
-            false,
-          ),
+        nextCategoryNames = names;
+        setCategoryNames(names);
+      } catch {
+        if (isCurrentRequest()) {
+          reportError('تعذر تحميل أسماء الفئات.');
+        }
+      }
+    })();
+
+    // هذا الطلب يحدّث إعداد Xtream داخل data/firebase.ts ويُستخدم
+    // لاحقاً عند فتح تفاصيل الحلقات. لا نوقف القوائم بانتظاره.
+    const xtreamTask = (async () => {
+      try {
+        await readXtreamConfig();
+      } catch {
+        if (isCurrentRequest()) {
+          reportError('تعذر تحميل إعدادات Xtream.');
+        }
+      }
+    })();
+
+    const mediaTask = (async () => {
+      try {
+        const stats = await readLazyMediaStats();
+        if (!isCurrentRequest()) return;
+
+        mediaCategoriesRef.current = {
+          movies: stats.movies.categories,
+          series: stats.series.categories,
+        };
+
+        const moviesTask = (async () => {
+          try {
+            const page = await readLazyMediaPage(
+              'movies',
+              stats.movies.categories,
+              INITIAL_MOVIES_PAGE_SIZE,
+            );
+
+            if (!isCurrentRequest()) return;
+
+            nextMovies = page.items.map((item) =>
+              mapMovie(item as Record<string, unknown> & {
+                id: string;
+              }),
+            );
+            nextCursors.movies = page.nextCursor;
+            nextHasMore.movies = page.hasMore;
+
+            setMovies(nextMovies);
+            setCursors((current) => ({
+              ...current,
+              movies: page.nextCursor,
+            }));
+            setHasMore((current) => ({
+              ...current,
+              movies: page.hasMore,
+            }));
+          } catch (error) {
+            if (!isCurrentRequest()) return;
+            reportError(
+              error instanceof Error
+                ? `الأفلام: ${error.message}`
+                : 'تعذر تحميل الأفلام.',
+            );
+          }
+        })();
+
+        const seriesTask = (async () => {
+          try {
+            const page = await readLazyMediaPage(
+              'series',
+              stats.series.categories,
+              INITIAL_SERIES_PAGE_SIZE,
+            );
+
+            if (!isCurrentRequest()) return;
+
+            nextSeries = page.items.map((item) =>
+              mapSeries(
+                item as Record<string, unknown> & {
+                  id: string;
+                },
+                undefined,
+                false,
+              ),
+            );
+            nextCursors.series = page.nextCursor;
+            nextHasMore.series = page.hasMore;
+
+            setSeries(nextSeries);
+            setCursors((current) => ({
+              ...current,
+              series: page.nextCursor,
+            }));
+            setHasMore((current) => ({
+              ...current,
+              series: page.hasMore,
+            }));
+          } catch (error) {
+            if (!isCurrentRequest()) return;
+            reportError(
+              error instanceof Error
+                ? `المسلسلات: ${error.message}`
+                : 'تعذر تحميل المسلسلات.',
+            );
+          }
+        })();
+
+        await Promise.all([moviesTask, seriesTask]);
+      } catch (error) {
+        if (!isCurrentRequest()) return;
+        reportError(
+          error instanceof Error
+            ? `فهرس المكتبة: ${error.message}`
+            : 'تعذر تحميل فهرس الأفلام والمسلسلات.',
         );
-
-        nextCursors.series = page.nextCursor;
-        nextHasMore.series = page.hasMore;
-
-        setSeries(nextSeries);
-      } else {
-        errors.push('تعذر تحميل المسلسلات');
       }
+    })();
 
-      setCursors(nextCursors);
-      setHasMore(nextHasMore);
+    try {
+      // ننتظر البيانات الأساسية فقط. أسماء الفئات وإعداد Xtream
+      // تكمل في الخلفية بعد ظهور العناصر الأولى.
+      await Promise.all([channelsTask, mediaTask]);
+
+      if (!isCurrentRequest()) return;
+
+      setLoading(false);
+
+      await Promise.allSettled([
+        categoriesTask,
+        xtreamTask,
+      ]);
+
+      if (!isCurrentRequest()) return;
 
       setLastError(
         errors.length > 0 ? errors.join('، ') : null,
       );
 
-      void writeCatalogSnapshot({
+      await writeCatalogSnapshot({
         channels: nextChannels,
         movies: nextMovies,
         series: nextSeries,
@@ -505,18 +548,8 @@ export function AppProvider({
         hasMore: nextHasMore,
         savedAt: Date.now(),
       });
-    } catch (error) {
-      if (requestId !== catalogRequestRef.current) {
-        return;
-      }
-
-      setLastError(
-        error instanceof Error
-          ? error.message
-          : 'تعذر تحديث المحتوى من Firebase.',
-      );
     } finally {
-      if (requestId === catalogRequestRef.current) {
+      if (isCurrentRequest()) {
         setLoading(false);
       }
     }
@@ -755,8 +788,6 @@ export function AppProvider({
       );
 
       let cursor = cursors[collection];
-
-      // إصلاح TypeScript: تثبيت نوع more كـ boolean.
       let more: boolean = hasMore[collection];
 
       let accumulatedMovies = movies;
