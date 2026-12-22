@@ -381,11 +381,13 @@ export default function MoviesScreen() {
             count={movies.length}
             loading={loadingMore === 'movies'}
             failed={auto.failed}
+            status={auto.reason}
             hasMore={hasMore.movies}
             onPress={() => { auto.retry(); void loadMore('movies'); }}
           />
         }
         renderItem={({ item, index }) => {
+          auto.seen(index);
           const row = Math.floor(index / columnCount);
           const col = index % columnCount;
 

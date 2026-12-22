@@ -3,15 +3,15 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { useColors } from '@/hooks/useColors';
 import { useLanguage } from '@/context/LanguageContext';
 
-type Props = { count: number; loading: boolean; failed: boolean; hasMore: boolean; onPress: () => void };
+type Props = { count: number; loading: boolean; failed: boolean; hasMore: boolean; onPress: () => void; status?: string };
 
-export function LoadFooter({ count, loading, failed, hasMore, onPress }: Props) {
+export function LoadFooter({ count, loading, failed, hasMore, onPress, status }: Props) {
   const colors = useColors();
   const { t } = useLanguage();
   if (!count) return null;
   return (
     <View style={styles.footer}>
-      <Text style={{ color: colors.mutedForeground }}>{count}{hasMore ? '+' : ''}</Text>
+      <Text style={{ color: colors.mutedForeground }}>{count}{hasMore ? '+' : ''}{status ? ` • تلقائي: ${status}` : ''}</Text>
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
       {failed ? <Text style={{ color: colors.destructive }}>تعذر التحميل</Text> : null}
       {hasMore && !loading ? (

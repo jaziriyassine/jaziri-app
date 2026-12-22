@@ -14,18 +14,26 @@ export function useAutoLoad(options: Options) {
   const failures = useRef(0);
   const hidden = useRef(0);
   const lastVisible = useRef(-1);
+  const seenIndex = useRef(0);
+  const reason = useRef('بانتظار القائمة');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [tick, setTick] = useState(0);
   const [failed, setFailed] = useState(false);
   const bump = useCallback(() => setTick((v) => v + 1), []);
 
   const run = useCallback(async () => {
-    const { enabled, busy, visibleCount, load } = latest.current;
+    const { enabled, busy, itemCount, visibleCount, load } = latest.current;
     const { layout, content, offset } = size.current;
+    reason.current = !enabled ? 'غير مفعّل' : busy || inFlight.current ? 'جارٍ التحميل'
+      : failures.current >= MAX_FAILURES ? 'توقف بعد أخطاء' : 'جاهز';
     if (!enabled || busy || inFlight.current || timer.current || failures.current >= MAX_FAILURES) return;
     // القائمة القصيرة تعطي مسافة سالبة فيستمر التحميل حتى تمتلئ الشاشة
-    if (!layout || content - offset - layout > layout * 1.5) return;
-    if (visibleCount !== lastVisible.current) hidden.current = 0;
+    // إشارتان مستقلتان: موضع التمرير، أو رسم البطاقات الأخيرة
+    const nearByScroll = layout > 0 && content - offset - layout <= layout * 1.5;
+    const nearByRender = seenIndex.current >= visibleCount - 15;
+    if (!nearByScroll && !nearByRender) return;
+    // الحد يخص الفلترة فقط
+    if (visibleCount !== lastVisible.current || visibleCount === itemCount) hidden.current = 0;
     if (hidden.current >= MAX_HIDDEN_PAGES) return;
     lastVisible.current = visibleCount;
     hidden.current += 1;
@@ -54,6 +62,16 @@ export function useAutoLoad(options: Options) {
     void run();
   }, [run, tick, options.enabled, options.busy, options.itemCount, options.visibleCount]);
 
+  // فحص دوري: لا يعتمد على وصول أحداث القائمة
+  useEffect(() => {
+    const poll = setInterval(() => void run(), 1500);
+    return () => clearInterval(poll);
+  }, [run]);
+
+  const seen = useCallback((index: number) => {
+    if (index > seenIndex.current) seenIndex.current = index;
+  }, []);
+
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
@@ -78,5 +96,5 @@ export function useAutoLoad(options: Options) {
     onEndReached: () => { void run(); },
   };
 
-  return { listProps, failed, retry };
+  return { listProps, failed, retry, seen, reason: reason.current };
 }

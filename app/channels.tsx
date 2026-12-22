@@ -1,3 +1,5 @@
+import { useAutoLoad } from '@/hooks/useAutoLoad';
+import { LoadFooter } from '@/components/LoadFooter';
 
 import React, {
   useCallback,
@@ -122,7 +124,6 @@ export default function ChannelsScreen() {
   const [query, setQuery] = useState('');
 
   const grid = useFocusGrid('channels-list');
-  const lastLoadLength = useRef(0);
 
   useGlobalRemoteShortcuts({ guide: true });
 
@@ -198,40 +199,16 @@ export default function ChannelsScreen() {
     width >= 850 ? 4 :
     width >= 540 ? 3 : 2;
 
-  const requestMore = useCallback(
-    (force = false) => {
-      if (
-        loading ||
-        loadingMore === 'channels' ||
-        !hasMore.channels ||
-        channels.length === 0 ||
-        normalizedQuery
-      ) {
-        return;
-      }
-
-      if (
-        !force &&
-        lastLoadLength.current === channels.length
-      ) {
-        return;
-      }
-
-      lastLoadLength.current = channels.length;
-      void loadMore('channels');
-    },
-    [
-      channels.length,
-      hasMore.channels,
-      loadMore,
-      loading,
-      loadingMore,
-      normalizedQuery,
-    ]
-  );
+  const auto = useAutoLoad({
+    enabled: !!session && !loading && !normalizedQuery && hasMore.channels,
+    busy: loadingMore === 'channels',
+    itemCount: channels.length,
+    visibleCount: filtered.length,
+    load: () => loadMore('channels'),
+  });
 
   const handleRefresh = useCallback(() => {
-    lastLoadLength.current = 0;
+    auto.retry();
     void refreshCatalog();
   }, [refreshCatalog]);
 
@@ -547,8 +524,7 @@ export default function ChannelsScreen() {
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        onScrollBeginDrag={Keyboard.dismiss}
-        onEndReached={() => requestMore(false)}
+        {...auto.listProps}
         onEndReachedThreshold={0.5}
         removeClippedSubviews
         windowSize={7}
@@ -620,50 +596,17 @@ export default function ChannelsScreen() {
           ) : null
         }
         ListFooterComponent={
-          hasMore.channels &&
-          !loading &&
-          !lastError &&
-          !normalizedQuery ? (
-            <Pressable
-              onPress={() => requestMore(true)}
-              focusable
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.more,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                },
-                pressed && styles.pressed,
-              ]}
-            >
-              {loadingMore === 'channels' ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.primary}
-                />
-              ) : (
-                <>
-                  <Feather
-                    name="plus-circle"
-                    size={17}
-                    color={colors.primary}
-                  />
-
-                  <Text
-                    style={[
-                      styles.moreText,
-                      { color: colors.primary },
-                    ]}
-                  >
-                    {t('load_more')}
-                  </Text>
-                </>
-              )}
-            </Pressable>
-          ) : null
+          <LoadFooter
+            count={channels.length}
+            loading={loadingMore === 'channels'}
+            failed={auto.failed}
+            status={auto.reason}
+            hasMore={hasMore.channels}
+            onPress={() => { auto.retry(); void loadMore('channels'); }}
+          />
         }
         renderItem={({ item, index }) => {
+          auto.seen(index);
           const row = Math.floor(index / columnCount);
           const col = index % columnCount;
 

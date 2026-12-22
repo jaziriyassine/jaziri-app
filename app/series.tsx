@@ -381,11 +381,13 @@ export default function SeriesScreen() {
             count={series.length}
             loading={loadingMore === 'series'}
             failed={auto.failed}
+            status={auto.reason}
             hasMore={hasMore.series}
             onPress={() => { auto.retry(); void loadMore('series'); }}
           />
         }
         renderItem={({ item, index }) => {
+          auto.seen(index);
           const row = Math.floor(index / columnCount);
           const col = index % columnCount;
 
