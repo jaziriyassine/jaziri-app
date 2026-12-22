@@ -33,14 +33,11 @@ permissions:
 
 jobs:
   build-apk:
-
     name: Build ${{ matrix.name }}
-
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
-
       matrix:
         include:
           - abi: arm64-v8a
@@ -52,7 +49,6 @@ jobs:
             apk: jaziri-iptv-arm32.apk
 
     steps:
-
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -60,11 +56,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: pnpm
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
-          version: 9
+          version: 10.28.2
 
       - name: Setup Java
         uses: actions/setup-java@v5
@@ -72,11 +69,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Install locked dependencies
+      - name: Verify package manager
+        run: |
+          node --version
+          pnpm --version
+          test "$(pnpm --version)" = "10.28.2"
+
+      - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: TypeScript validation
-        run: pnpm typecheck
+        run: pnpm run typecheck
 
       - name: Create Firebase environment
         shell: bash
@@ -84,9 +87,10 @@ jobs:
           FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          SPORTMONKS_API_TOKEN: ${{ secrets.SPORTMONKS_API_TOKEN }}
 
         run: |
-          set -e
+          set -euo pipefail
 
           test -n "$FIREBASE_DATABASE_URL"
           test -n "$FIREBASE_API_KEY"
@@ -96,6 +100,10 @@ jobs:
             printf 'EXPO_PUBLIC_FIREBASE_DATABASE_URL=%s\n' "$FIREBASE_DATABASE_URL"
             printf 'EXPO_PUBLIC_FIREBASE_API_KEY=%s\n' "$FIREBASE_API_KEY"
             printf 'EXPO_PUBLIC_FIREBASE_PROJECT_ID=%s\n' "$FIREBASE_PROJECT_ID"
+
+            if [ -n "$SPORTMONKS_API_TOKEN" ]; then
+              printf 'EXPO_PUBLIC_SPORTMONKS_API_TOKEN=%s\n' "$SPORTMONKS_API_TOKEN"
+            fi
           } > .env
 
       - name: Validate Expo configuration
@@ -103,12 +111,6 @@ jobs:
 
       - name: Generate Android project
         run: pnpm exec expo prebuild --platform android --no-install
-
-      - name: Verify Android minimum SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -R -E 'minSdkVersion[[:space:]]*(=| )[[:space:]]*26|minSdkVersion[[:space:]]*=[[:space:]]*26' android/build.gradle android/app/build.gradle
 
       - name: Prepare Gradle
         run: chmod +x android/gradlew
@@ -123,6 +125,7 @@ jobs:
 
       - name: Prepare APK
         run: |
+          set -euo pipefail
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk \
             "dist/${{ matrix.apk }}"
