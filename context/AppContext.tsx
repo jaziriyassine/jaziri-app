@@ -1,4 +1,3 @@
-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import React, {
@@ -756,7 +755,9 @@ export function AppProvider({
       );
 
       let cursor = cursors[collection];
-      let more = hasMore[collection];
+
+      // إصلاح TypeScript: تثبيت نوع more كـ boolean.
+      let more: boolean = hasMore[collection];
 
       let accumulatedMovies = movies;
       let accumulatedSeries = series;
