@@ -83,7 +83,7 @@ type AppContextValue = {
   lastError: string | null;
 
   refreshCatalog: () => Promise<void>;
-  loadMore: (collection: CollectionKey) => Promise<void>;
+  loadMore: (collection: CollectionKey) => Promise<'ok' | 'retry' | 'fatal'>;
   loadAll: (collection: CollectionKey) => Promise<void>;
 
   getMovie: (id: string) => Promise<Movie | undefined>;
@@ -207,6 +207,7 @@ export function AppProvider({
   });
 
   const loadingMoreRef = useRef(false);
+  const pagingRef = useRef<Record<CollectionKey, boolean>>({ channels: false, movies: false, series: false });
 
   /**
    * استرجاع الفئات عند الحاجة.
@@ -591,16 +592,18 @@ export function AppProvider({
    */
   const loadMore = async (
     collection: CollectionKey,
-  ) => {
+  ): Promise<'ok' | 'retry' | 'fatal'> => {
     if (
       !isFirebaseConfigured() ||
       loading ||
-      loadingMoreRef.current ||
+      pagingRef.current[collection] ||
+      loadAllInFlightRef.current[collection] ||
       !hasMore[collection]
     ) {
-      return;
+      return 'ok';
     }
 
+    pagingRef.current[collection] = true;
     loadingMoreRef.current = true;
     setLoadingMore(collection);
     setLastError(null);
@@ -645,7 +648,7 @@ export function AppProvider({
           },
         });
 
-        return;
+        return 'ok';
       }
 
       const categories = await ensureMediaCategories(
@@ -678,7 +681,7 @@ export function AppProvider({
           freshMovies,
         );
 
-        setMovies(nextMovies);
+        setMovies((previous) => appendUnique(previous, freshMovies));
 
         void updateCatalogSnapshot({
           movies: nextMovies,
@@ -707,7 +710,7 @@ export function AppProvider({
           freshSeries,
         );
 
-        setSeries(nextSeries);
+        setSeries((previous) => appendUnique(previous, freshSeries));
 
         void updateCatalogSnapshot({
           series: nextSeries,
@@ -729,15 +732,18 @@ export function AppProvider({
         ...current,
         [collection]: page.hasMore,
       }));
+      return 'ok';
     } catch (error) {
       setLastError(
         error instanceof Error
           ? error.message
           : 'تعذر تحميل المزيد من المحتوى.',
       );
+      return /permission|denied|401|403|صلاحي/i.test(String(error)) ? 'fatal' : 'retry';
     } finally {
-      loadingMoreRef.current = false;
-      setLoadingMore(null);
+      pagingRef.current[collection] = false;
+      loadingMoreRef.current = Object.values(pagingRef.current).some(Boolean);
+      setLoadingMore((current) => (current === collection ? null : current));
     }
   };
 

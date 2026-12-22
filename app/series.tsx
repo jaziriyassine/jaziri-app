@@ -1,6 +1,7 @@
+import { useAutoLoad } from '@/hooks/useAutoLoad';
+import { LoadFooter, SkeletonGrid } from '@/components/LoadFooter';
 
 import React, {
-  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -158,29 +159,13 @@ export default function SeriesScreen() {
 
   const posterSize = width >= 900 ? 'large' : 'medium';
 
-  const requestMore = useCallback(
-    () => {
-      if (
-        loading ||
-        loadingMore ||
-        normalizedQuery ||
-        !hasMore.series
-      ) {
-        return;
-      }
-
-      // AppContext يمنع الطلبات المتزامنة ويعيد محاولة أخطاء الشبكة.
-      // لا نعتمد على طول القائمة، حتى تبقى إعادة المحاولة ممكنة بعد الفشل.
-      void loadMore('series');
-    },
-    [
-      hasMore.series,
-      loadMore,
-      loading,
-      loadingMore,
-      normalizedQuery,
-    ]
-  );
+  const auto = useAutoLoad({
+    enabled: !!session && !loading && !normalizedQuery && hasMore.series,
+    busy: loadingMore === 'series',
+    itemCount: series.length,
+    visibleCount: filtered.length,
+    load: () => loadMore('series'),
+  });
 
   if (booting || !session) {
     return (
@@ -376,10 +361,8 @@ export default function SeriesScreen() {
         keyExtractor={(item) => item.id}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        onScrollBeginDrag={Keyboard.dismiss}
-        onEndReached={requestMore}
+        {...auto.listProps}
         onEndReachedThreshold={0.65}
-        onContentSizeChange={requestMore}
         removeClippedSubviews
         windowSize={7}
         maxToRenderPerBatch={14}
@@ -394,37 +377,13 @@ export default function SeriesScreen() {
         }}
         columnWrapperStyle={styles.columns}
         ListFooterComponent={
-          hasMore.series &&
-          !loading &&
-          !normalizedQuery ? (
-            <Pressable
-              onPress={requestMore}
-              focusable
-              style={[
-                styles.more,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              {loadingMore === 'series' ? (
-                <ActivityIndicator
-                  size="small"
-                  color={colors.primary}
-                />
-              ) : (
-                <Text
-                  style={[
-                    styles.moreText,
-                    { color: colors.primary },
-                  ]}
-                >
-                  {t('load_more')}
-                </Text>
-              )}
-            </Pressable>
-          ) : null
+          <LoadFooter
+            count={series.length}
+            loading={loadingMore === 'series'}
+            failed={auto.failed}
+            hasMore={hasMore.series}
+            onPress={() => { auto.retry(); void loadMore('series'); }}
+          />
         }
         renderItem={({ item, index }) => {
           const row = Math.floor(index / columnCount);
@@ -449,39 +408,7 @@ export default function SeriesScreen() {
         }}
         ListEmptyComponent={
           loading ? (
-            <View style={styles.loadingEmpty}>
-              <ActivityIndicator color={colors.primary} />
-              <Text
-                style={[
-                  styles.empty,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                {t('series_loading')}
-              </Text>
-            </View>
-          ) : lastError && !normalizedQuery ? (
-            <View style={styles.loadingEmpty}>
-              <Text
-                style={[
-                  styles.empty,
-                  { color: colors.mutedForeground },
-                ]}
-              >
-                {lastError}
-              </Text>
-              <Pressable
-                onPress={requestMore}
-                style={[
-                  styles.more,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-              >
-                <Text style={[styles.moreText, { color: colors.primary }]}>
-                  إعادة المحاولة
-                </Text>
-              </Pressable>
-            </View>
+            <SkeletonGrid />
           ) : (
             <Text
               style={[
