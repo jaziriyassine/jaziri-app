@@ -20,6 +20,7 @@ import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 import {
   refreshMovieSource,
   refreshEpisodeSource,
+  refreshLiveChannelSource,
 } from '@/data/playerSource';
 
 const MAX_RELOAD_ATTEMPTS = 4;
@@ -158,14 +159,15 @@ export default function PlayerScreen() {
     []
   );
 
-  // تجديد رابط الفيلم أو الحلقة عند طلب VLC رابطاً جديداً.
-  // القنوات المباشرة تحتفظ بآلية إعادة الاتصال الحالية.
+  // تجديد روابط القنوات والأفلام والحلقات عند إعادة اتصال VLC.
   const refreshVlcSource = useCallback(async (): Promise<
     string | null
   > => {
-    if (isLive) return null;
-
     try {
+      if (isLive) {
+        return await refreshLiveChannelSource(source);
+      }
+
       if (
         params.kind === 'movie' &&
         params.movieId
@@ -197,6 +199,7 @@ export default function PlayerScreen() {
     }
   }, [
     isLive,
+    source,
     params.kind,
     params.movieId,
     params.seriesId,

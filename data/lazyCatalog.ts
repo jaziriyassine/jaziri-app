@@ -41,7 +41,8 @@ const COLLECTION_PATHS: Record<'movies' | 'series', string> = {
 const PAGE_CURSOR_PREFIX = 'lazy-v1';
 const REQUEST_TIMEOUT_MS = 20000;
 const CACHE_TTL_MS = 45000;
-const DETAIL_CONCURRENCY = 16;
+// Limit detail fan-out to avoid flooding Firebase on slower mobile networks.
+const DETAIL_CONCURRENCY = 5;
 const MAX_CACHE_ENTRIES = 180;
 
 type CacheEntry = {

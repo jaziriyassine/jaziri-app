@@ -222,3 +222,47 @@ export async function refreshEpisodeSource(
     return null;
   }
 }
+
+
+/**
+ * Rebuilds an Xtream live URL from the current server credentials.
+ * The existing URL is used only to identify the stream id and extension;
+ * credentials are always read from the app's current Xtream configuration.
+ */
+export async function refreshLiveChannelSource(
+  currentUrl: string,
+): Promise<string | null> {
+  if (!currentUrl?.trim()) return null;
+
+  try {
+    const parsed = new URL(currentUrl.trim());
+    const match = parsed.pathname.match(
+      /\/(?:live)\/[^/]+\/[^/]+\/(\d+)(?:\.([a-z0-9]+))?\/?$/i,
+    );
+
+    if (!match) return null;
+
+    let config = getXtreamConfig();
+    try {
+      config = await readXtreamConfig();
+    } catch {
+      // Keep the locally available config when the network read fails.
+    }
+
+    const server = String(config.server_url ?? '').trim().replace(/\/+$/, '');
+    const username = String(config.username ?? '').trim();
+    const password = String(config.password ?? '').trim();
+
+    if (!server || !username || !password) return null;
+
+    const serverUrl = new URL(server);
+    if (!['http:', 'https:'].includes(serverUrl.protocol)) return null;
+
+    const streamId = match[1];
+    const extension = (match[2] || 'ts').toLowerCase();
+
+    return `${server}/live/${encodeURIComponent(username)}/${encodeURIComponent(password)}/${streamId}.${extension}`;
+  } catch {
+    return null;
+  }
+}

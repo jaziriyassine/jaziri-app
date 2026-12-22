@@ -20,6 +20,7 @@ import {
 } from '@/data/catalog';
 
 import { isFirebaseConfigured } from '@/config/firebase';
+import { clearAuthSession } from '@/data/firebaseAuth';
 
 import {
   mapMovie,
@@ -941,12 +942,10 @@ export function AppProvider({
           setHasMore(snapshot.hasMore);
           setLoading(false);
 
-          if (
-            Date.now() - snapshot.savedAt >
-            5 * 60 * 1000
-          ) {
-            void refreshCatalog();
-          }
+          // Show the local snapshot immediately, then refresh it in the
+          // background on every app launch so automatic loading never
+          // depends on the cache age.
+          void refreshCatalog();
 
           return;
         }
@@ -1164,6 +1163,7 @@ export function AppProvider({
     catalogRequestRef.current += 1;
 
     await AsyncStorage.removeItem(SESSION_KEY);
+    await clearAuthSession();
 
     setSession(null);
     setLoading(false);

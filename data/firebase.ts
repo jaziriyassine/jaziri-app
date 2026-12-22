@@ -66,7 +66,7 @@ export const signInAnonymously = async (): Promise<void> => {
     return;
   }
 
-  await getAuthToken(true);
+  await getAuthToken(false);
 };
 
 /**
