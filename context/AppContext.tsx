@@ -105,6 +105,28 @@ const SERIES_PAGE_SIZE = 48;
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+async function withCatalogRetry<T>(
+  operation: () => Promise<T>,
+  attempts = 2,
+): Promise<T> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < attempts) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, 500 * (attempt + 1)),
+        );
+      }
+    }
+  }
+
+  throw lastError;
+}
+
 function appendUnique<T extends { id: string }>(
   current: T[],
   incoming: T[],
@@ -364,10 +386,12 @@ export function AppProvider({
     // الفئات حتى نعرض أول دفعة من القنوات والأفلام والمسلسلات.
     const channelsTask = (async () => {
       try {
-        const page = await readChannelsByCategory(
-          INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
-          undefined,
-          categoryNames,
+        const page = await withCatalogRetry(() =>
+          readChannelsByCategory(
+            INITIAL_CHANNEL_CATEGORY_PAGE_SIZE,
+            undefined,
+            categoryNames,
+          ),
         );
 
         if (!isCurrentRequest()) return;
@@ -423,7 +447,9 @@ export function AppProvider({
 
     const mediaTask = (async () => {
       try {
-        const stats = await readLazyMediaStats();
+        const stats = await withCatalogRetry(() =>
+          readLazyMediaStats(),
+        );
         if (!isCurrentRequest()) return;
 
         mediaCategoriesRef.current = {
@@ -433,10 +459,12 @@ export function AppProvider({
 
         const moviesTask = (async () => {
           try {
-            const page = await readLazyMediaPage(
-              'movies',
-              stats.movies.categories,
-              INITIAL_MOVIES_PAGE_SIZE,
+            const page = await withCatalogRetry(() =>
+              readLazyMediaPage(
+                'movies',
+                stats.movies.categories,
+                INITIAL_MOVIES_PAGE_SIZE,
+              ),
             );
 
             if (!isCurrentRequest()) return;
@@ -470,10 +498,12 @@ export function AppProvider({
 
         const seriesTask = (async () => {
           try {
-            const page = await readLazyMediaPage(
-              'series',
-              stats.series.categories,
-              INITIAL_SERIES_PAGE_SIZE,
+            const page = await withCatalogRetry(() =>
+              readLazyMediaPage(
+                'series',
+                stats.series.categories,
+                INITIAL_SERIES_PAGE_SIZE,
+              ),
             );
 
             if (!isCurrentRequest()) return;
@@ -577,10 +607,12 @@ export function AppProvider({
 
     try {
       if (collection === 'channels') {
-        const page = await readChannelsByCategory(
-          CHANNEL_PAGE_SIZE,
-          cursors.channels,
-          categoryNames,
+        const page = await withCatalogRetry(() =>
+          readChannelsByCategory(
+            CHANNEL_PAGE_SIZE,
+            cursors.channels,
+            categoryNames,
+          ),
         );
 
         const nextChannels = appendUnique(
@@ -620,13 +652,15 @@ export function AppProvider({
         collection,
       );
 
-      const page = await readLazyMediaPage(
-        collection,
-        categories,
-        collection === 'movies'
-          ? MOVIES_PAGE_SIZE
-          : SERIES_PAGE_SIZE,
-        cursors[collection],
+      const page = await withCatalogRetry(() =>
+        readLazyMediaPage(
+          collection,
+          categories,
+          collection === 'movies'
+            ? MOVIES_PAGE_SIZE
+            : SERIES_PAGE_SIZE,
+          cursors[collection],
+        ),
       );
 
       const nextCursor =

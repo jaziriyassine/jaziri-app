@@ -818,23 +818,23 @@ export function VlcFallbackPlayer({
   /**
    * إعداد Buffer الخاص بـ VLC.
    *
-   * حافظت على إعدادات التخزين المؤقت الحالية
-   * لتجنب زيادة زمن بدء البث دون حاجة.
+   * Buffer شبكي أكبر قليلاً للقنوات لتقليل التقطّع عند تذبذب الاتصال.
+   * هذا تخزين مؤقت في الذاكرة وليس تنزيل البث إلى القرص.
    */
   const vlcSource = useMemo(() => {
     const options = isLive
       ? [
-          '--network-caching=6000',
-          '--live-caching=6000',
-          '--file-caching=6000',
+          '--network-caching=8000',
+          '--live-caching=8000',
+          '--file-caching=8000',
           '--http-reconnect',
           '--avcodec-hw=any',
           '--drop-late-frames',
           '--skip-frames',
         ]
       : [
-          '--network-caching=5000',
-          '--file-caching=5000',
+          '--network-caching=7000',
+          '--file-caching=7000',
           '--http-reconnect',
           '--avcodec-hw=any',
         ];

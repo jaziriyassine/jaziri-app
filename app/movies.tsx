@@ -99,6 +99,7 @@ export default function MoviesScreen() {
     loadMore,
     loadingMore,
     hasMore,
+    lastError,
   } = useApp();
 
   const { t } = useLanguage();
@@ -157,29 +158,29 @@ export default function MoviesScreen() {
 
   const posterSize = width >= 900 ? 'large' : 'medium';
 
-  const requestMore = useCallback(() => {
-    if (
-      loading ||
-      loadingMore ||
-      normalizedQuery ||
-      !hasMore.movies ||
-      movies.length === 0
-    ) {
-      return;
-    }
+  const requestMore = useCallback(
+    () => {
+      if (
+        loading ||
+        loadingMore ||
+        normalizedQuery ||
+        !hasMore.movies
+      ) {
+        return;
+      }
 
-    // AppContext يمنع الطلبات المتزامنة بقفل loadingMoreRef.
-    // لا نستخدم طول القائمة لمنع التكرار، لأن فشل الطلب قد
-    // يترك الطول ثابتاً ويمنع FlatList من إعادة المحاولة.
-    void loadMore('movies');
-  }, [
-    hasMore.movies,
-    loadMore,
-    loading,
-    loadingMore,
-    normalizedQuery,
-    movies.length,
-  ]);
+      // AppContext يمنع الطلبات المتزامنة ويعيد محاولة أخطاء الشبكة.
+      // لا نعتمد على طول القائمة، حتى تبقى إعادة المحاولة ممكنة بعد الفشل.
+      void loadMore('movies');
+    },
+    [
+      hasMore.movies,
+      loadMore,
+      loading,
+      loadingMore,
+      normalizedQuery,
+    ]
+  );
 
   if (booting || !session) {
     return (
@@ -335,7 +336,15 @@ export default function MoviesScreen() {
         ))}
       </ScrollView>
 
-      <View style={styles.resultRow}>
+      <View
+        style={[
+          styles.resultRow,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <Text
           style={[
             styles.resultCount,
@@ -369,7 +378,8 @@ export default function MoviesScreen() {
         keyboardDismissMode="on-drag"
         onScrollBeginDrag={Keyboard.dismiss}
         onEndReached={requestMore}
-        onEndReachedThreshold={0.45}
+        onEndReachedThreshold={0.65}
+        onContentSizeChange={requestMore}
         removeClippedSubviews
         windowSize={7}
         maxToRenderPerBatch={14}
@@ -450,6 +460,28 @@ export default function MoviesScreen() {
                 {t('movies_loading')}
               </Text>
             </View>
+          ) : lastError && !normalizedQuery ? (
+            <View style={styles.loadingEmpty}>
+              <Text
+                style={[
+                  styles.empty,
+                  { color: colors.mutedForeground },
+                ]}
+              >
+                {lastError}
+              </Text>
+              <Pressable
+                onPress={requestMore}
+                style={[
+                  styles.more,
+                  { backgroundColor: colors.card, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.moreText, { color: colors.primary }]}>
+                  إعادة المحاولة
+                </Text>
+              </Pressable>
+            </View>
           ) : (
             <Text
               style={[
@@ -472,10 +504,12 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: {
     paddingHorizontal: 20,
-    paddingVertical: 13,
+    paddingVertical: 15,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   titleWrap: {
     alignItems: 'flex-end',
@@ -556,9 +590,14 @@ const styles = StyleSheet.create({
     fontSize: 11,
   },
   resultRow: {
-    marginHorizontal: 22,
-    marginTop: 9,
-    minHeight: 20,
+    marginHorizontal: 20,
+    marginTop: 12,
+    marginBottom: 2,
+    minHeight: 38,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',

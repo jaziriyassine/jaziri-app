@@ -4,6 +4,7 @@ import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { usePreventScreenCapture } from 'expo-screen-capture';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useApp } from '@/context/AppContext';
 import { useLibrary } from '@/context/LibraryContext';
 import { useColors } from '@/hooks/useColors';
@@ -80,6 +81,8 @@ export default function PlayerScreen() {
   } = useLibrary();
 
   usePreventScreenCapture('streambox-player');
+  // يبقي الشاشة مضاءة أثناء المشاهدة في VLC وExpo، ويُحرر القفل عند مغادرة المشغّل.
+  useKeepAwake('jaziri-player');
 
   const isLive = params.kind === 'live';
 
