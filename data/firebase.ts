@@ -92,19 +92,24 @@ const databaseRequest = async <T>(
   ): Promise<Response> => {
     const token = await getAuthToken(forceRefresh);
 
-    const query: Record<string, string> = {
-      ...params,
-      auth: token,
+    // Keep the short-lived ID token out of the URL (URLs may be retained
+    // by proxies, diagnostics, and network logs). Firebase REST accepts a
+    // bearer ID token in the Authorization header.
+    const target = withQuery(url, params);
+    const requestOptions: RequestInit = {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
     };
 
-    const target = withQuery(url, query);
-
-    // محاولة ثانية عند انقطاع الشبكة أو انتهاء المهلة.
+    // One bounded retry for transient transport failures only.
     try {
-      return await fetchWithTimeout(target, undefined, timeoutMs);
+      return await fetchWithTimeout(target, requestOptions, timeoutMs);
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      return fetchWithTimeout(target, undefined, timeoutMs);
+      return fetchWithTimeout(target, requestOptions, timeoutMs);
     }
   };
 
@@ -172,9 +177,20 @@ export type CodeRecord = {
 export const readCode = async (
   code: string
 ): Promise<CodeRecord | null> => {
+  const normalizedCode = String(code ?? '').trim();
+  // Activation codes are path segments, not arbitrary database paths.
+  // Reject separators and control characters before constructing a path.
+  if (
+    !normalizedCode ||
+    normalizedCode.length > 128 ||
+    /[\/\u0000-\u001f\u007f]/.test(normalizedCode)
+  ) {
+    throw new Error('رمز التفعيل غير صالح.');
+  }
+
   const payload = await databaseRequest<
     boolean | CodeRecord | null
-  >(`app_config/${code}`);
+  >(`app_config/${normalizedCode}`);
 
   if (payload === null || payload === false) {
     return payload === false

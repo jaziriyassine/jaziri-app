@@ -23,6 +23,7 @@ import { VLCPlayer } from 'react-native-vlc-media-player';
 
 import { useColors } from '@/hooks/useColors';
 import { InputManager } from '@/utils/tv/InputManager';
+import { normalizeStreamUrl, safeVlcHeader } from '@/utils/streamSecurity';
 
 type Progress = {
   currentTime: number;
@@ -110,8 +111,13 @@ export function VlcFallbackPlayer({
 }: VlcFallbackPlayerProps) {
   const colors = useColors();
 
-  const [activeSource, setActiveSource] = useState(source);
+  const normalizedInitialSource = normalizeStreamUrl(source);
+  const [activeSource, setActiveSource] = useState(normalizedInitialSource ?? '');
   const [streamKey, setStreamKey] = useState(0);
+  const [sourceError, setSourceError] = useState(
+    normalizedInitialSource ? '' : 'رابط البث غير صالح أو غير مدعوم.'
+  );
+  const reconnectGenerationRef = useRef(0);
 
   const [paused, setPaused] = useState(false);
   const [isBuffering, setIsBuffering] = useState(true);
@@ -256,12 +262,15 @@ export function VlcFallbackPlayer({
       clearRetryTimer();
 
       retryCountRef.current += 1;
+      const generation = ++reconnectGenerationRef.current;
 
-      const delay = Math.min(
+      const exponentialDelay = Math.min(
         RETRY_BASE_DELAY_MS *
           Math.pow(1.6, retryCountRef.current - 1),
         RETRY_MAX_DELAY_MS
       );
+      // Small jitter prevents many clients from reconnecting in lockstep.
+      const delay = Math.round(exponentialDelay * (0.85 + Math.random() * 0.3));
 
       retryTimerRef.current = setTimeout(async () => {
         retryTimerRef.current = null;
@@ -281,13 +290,17 @@ export function VlcFallbackPlayer({
           }
         }
 
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || generation !== reconnectGenerationRef.current) return;
 
-        if (
-          typeof nextSource === 'string' &&
-          nextSource.trim()
-        ) {
-          setActiveSource(nextSource.trim());
+        if (typeof nextSource === 'string' && nextSource.trim()) {
+          const safeSource = normalizeStreamUrl(nextSource);
+          if (!safeSource) {
+            setSourceError('رفض المشغل رابط إعادة اتصال غير صالح.');
+            setIsBuffering(false);
+            reconnectingRef.current = false;
+            return;
+          }
+          setActiveSource(safeSource);
         }
 
         // تجهيز دورة مراقبة جديدة قبل إعادة إنشاء مشغل VLC.
@@ -394,23 +407,27 @@ export function VlcFallbackPlayer({
     setIsBuffering(true);
     setConnectionMessage('جارٍ إعادة الاتصال...');
 
+    const generation = ++reconnectGenerationRef.current;
     if (refreshCallbackRef.current) {
       try {
         const nextSource = await refreshCallbackRef.current();
 
-        if (
-          mountedRef.current &&
-          typeof nextSource === 'string' &&
-          nextSource.trim()
-        ) {
-          setActiveSource(nextSource.trim());
+        if (mountedRef.current && generation === reconnectGenerationRef.current && typeof nextSource === 'string' && nextSource.trim()) {
+          const safeSource = normalizeStreamUrl(nextSource);
+          if (!safeSource) {
+            setSourceError('رفض المشغل رابط إعادة اتصال غير صالح.');
+            setIsBuffering(false);
+            reconnectingRef.current = false;
+            return;
+          }
+          setActiveSource(safeSource);
         }
       } catch {
         // نستمر باستخدام آخر رابط متاح.
       }
     }
 
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || generation !== reconnectGenerationRef.current) return;
 
     reconnectingRef.current = false;
     lastProgressAtRef.current = Date.now();
@@ -577,7 +594,10 @@ export function VlcFallbackPlayer({
   useEffect(() => {
     clearRetryTimer();
 
-    setActiveSource(source);
+    const safeSource = normalizeStreamUrl(source);
+    setActiveSource(safeSource ?? '');
+    setSourceError(safeSource ? '' : 'رابط البث غير صالح أو غير مدعوم.');
+    reconnectGenerationRef.current += 1;
 
     retryCountRef.current = 0;
     reconnectingRef.current = false;
@@ -639,6 +659,7 @@ export function VlcFallbackPlayer({
 
     return () => {
       mountedRef.current = false;
+      reconnectGenerationRef.current += 1;
       clearRetryTimer();
       clearControlsTimer();
     };
@@ -667,13 +688,14 @@ export function VlcFallbackPlayer({
         ];
 
     // libVLC supports User-Agent and Referer, not arbitrary HTTP headers.
-    const userAgent = Object.entries(headers ?? {}).find(
+    const userAgentRaw = Object.entries(headers ?? {}).find(
       ([name]) => name.toLowerCase() === 'user-agent'
     )?.[1];
-
-    const referer = Object.entries(headers ?? {}).find(
+    const refererRaw = Object.entries(headers ?? {}).find(
       ([name]) => name.toLowerCase() === 'referer'
     )?.[1];
+    const userAgent = safeVlcHeader(userAgentRaw);
+    const referer = safeVlcHeader(refererRaw);
 
     if (userAgent) options.push(`--http-user-agent=${userAgent}`);
     if (referer) options.push(`--http-referrer=${referer}`);
@@ -697,7 +719,12 @@ export function VlcFallbackPlayer({
         { backgroundColor: colors.background },
       ]}
     >
-      <VLCPlayer
+      {sourceError || !activeSource ? (
+        <View style={styles.loadingLayer}>
+          <Feather name="alert-triangle" size={28} color="#FFB86B" />
+          <Text style={styles.connectionText}>{sourceError || 'رابط البث غير متوفر.'}</Text>
+        </View>
+      ) : <VLCPlayer
         key={streamKey}
         style={StyleSheet.absoluteFill}
         source={vlcSource}
@@ -782,9 +809,9 @@ export function VlcFallbackPlayer({
         }}
         onError={handleError}
         onEnd={handleEnd}
-      />
+      />}
 
-      {isBuffering ? (
+      {isBuffering && !sourceError ? (
         <View
           style={styles.loadingLayer}
           pointerEvents="none"

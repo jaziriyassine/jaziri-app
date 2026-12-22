@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "app_config": {
+      "$code": {
+        ".read": "auth != null && $code != 'xtream' && data.exists()",
+        ".write": false
+      }
+    },
+    "channels_by_category": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "movies": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "series_full_details": {
+      ".read": "auth != null",
+      ".write": false
+    },
+    "catalog_index": {
+      ".read": "auth != null",
+      ".write": "auth != null && auth.token.admin === true"
+    },
+    "match_day": {
+      ".read": "auth != null",
+      ".write": false
+    }
+  }
+}
