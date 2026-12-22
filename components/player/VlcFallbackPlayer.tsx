@@ -10,7 +10,6 @@ import React, {
 } from 'react';
 
 import {
-  AppState,
   ActivityIndicator,
   Pressable,
   StyleSheet,
@@ -53,9 +52,8 @@ type VlcLoadEvent = {
 };
 
 const STALL_CHECK_INTERVAL_MS = 2000;
-const LIVE_STALL_TIMEOUT_MS = 12000;
-const STALL_TIMEOUT_MS = 25000;
-const INITIAL_LOAD_TIMEOUT_MS = 20000;
+const STALL_TIMEOUT_MS = 30000;
+const INITIAL_LOAD_TIMEOUT_MS = 35000;
 
 const RETRY_BASE_DELAY_MS = 1000;
 const RETRY_MAX_DELAY_MS = 10000;
@@ -136,7 +134,6 @@ export function VlcFallbackPlayer({
   const hasStartedRef = useRef(false);
 
   const retryCountRef = useRef(0);
-  const extraBufferRef = useRef(0);
 
   const currentTimeRef = useRef(
     isLive ? 0 : Math.max(0, initialPositionSeconds)
@@ -259,10 +256,8 @@ export function VlcFallbackPlayer({
       clearRetryTimer();
 
       retryCountRef.current += 1;
-      extraBufferRef.current = Math.min(extraBufferRef.current + 2000, 6000);
 
-      // أول محاولة للبث المباشر شبه فورية
-      const delay = isLive && retryCountRef.current === 1 ? 200 : Math.min(
+      const delay = Math.min(
         RETRY_BASE_DELAY_MS *
           Math.pow(1.6, retryCountRef.current - 1),
         RETRY_MAX_DELAY_MS
@@ -565,7 +560,7 @@ export function VlcFallbackPlayer({
         return;
       }
 
-      if (elapsed >= (isLive ? LIVE_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS)) {
+      if (elapsed >= STALL_TIMEOUT_MS) {
         scheduleReconnect(
           'توقف تقدم الفيديو، جارٍ استعادة البث...'
         );
@@ -576,7 +571,6 @@ export function VlcFallbackPlayer({
   }, [
     scheduleReconnect,
     streamKey,
-    isLive,
   ]);
 
   // إعادة تهيئة الحالة عند الانتقال إلى مصدر مختلف.
@@ -586,7 +580,6 @@ export function VlcFallbackPlayer({
     setActiveSource(source);
 
     retryCountRef.current = 0;
-    extraBufferRef.current = 0;
     reconnectingRef.current = false;
     hasStartedRef.current = false;
 
@@ -623,42 +616,6 @@ export function VlcFallbackPlayer({
     notifyProgress,
   ]);
 
-  // لا نُظهر مؤشر التحميل في التوقفات القصيرة جداً.
-  const [showSpinner, setShowSpinner] = useState(true);
-  useEffect(() => {
-    if (!isBuffering) {
-      setShowSpinner(false);
-      return;
-    }
-    const timer = setTimeout(() => setShowSpinner(true), 800);
-    return () => clearTimeout(timer);
-  }, [isBuffering]);
-
-  // عند الخروج للخلفية نوقف التشغيل، وعند العودة نستأنف.
-  useEffect(() => {
-    let pausedByApp = false;
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'background' && !pausedRef.current) {
-        pausedByApp = true;
-        pausedRef.current = true;
-        clearRetryTimer();
-        reconnectingRef.current = false;
-        setPaused(true);
-      } else if (state === 'active' && pausedByApp) {
-        pausedByApp = false;
-        pausedRef.current = false;
-        lastProgressAtRef.current = Date.now();
-        setPaused(false);
-        if (isLive) {
-          // البث المباشر: اتصال جديد بدل متابعة مخزن قديم
-          hasStartedRef.current = false;
-          setStreamKey((value) => value + 1);
-        }
-      }
-    });
-    return () => subscription.remove();
-  }, [clearRetryTimer, isLive]);
-
   // تصفير عداد المحاولات بعد تشغيل مستقر.
   useEffect(() => {
     const interval = setInterval(() => {
@@ -694,17 +651,17 @@ export function VlcFallbackPlayer({
   const vlcSource = useMemo(() => {
     const options = isLive
       ? [
-          `--network-caching=${6000 + extraBufferRef.current}`,
-          `--live-caching=${6000 + extraBufferRef.current}`,
-          `--file-caching=${6000 + extraBufferRef.current}`,
+          '--network-caching=6000',
+          '--live-caching=6000',
+          '--file-caching=6000',
           '--http-reconnect',
           '--avcodec-hw=any',
           '--drop-late-frames',
           '--skip-frames',
         ]
       : [
-          `--network-caching=${5000 + extraBufferRef.current}`,
-          `--file-caching=${5000 + extraBufferRef.current}`,
+          '--network-caching=5000',
+          '--file-caching=5000',
           '--http-reconnect',
           '--avcodec-hw=any',
         ];
@@ -726,7 +683,7 @@ export function VlcFallbackPlayer({
       initType: 2 as const,
       initOptions: options,
     };
-  }, [activeSource, headers, isLive, streamKey]);
+  }, [activeSource, headers, isLive]);
 
   const progress =
     duration > 0
@@ -771,18 +728,19 @@ export function VlcFallbackPlayer({
           }
 
           if (nextTime >= 0) {
-            // تحديث الواجهة مرة في الثانية فقط
-            const newSecond = Math.floor(nextTime) !== Math.floor(currentTimeRef.current);
             currentTimeRef.current = nextTime;
-            if (newSecond) setCurrentTime(nextTime);
+            setCurrentTime(nextTime);
 
             if (!isLive && nextTime > 0) {
               resumeTargetRef.current = nextTime;
             }
 
-            if (newSecond) {
-              notifyProgress(nextTime, nextDuration > 0 ? nextDuration : durationRef.current);
-            }
+            notifyProgress(
+              nextTime,
+              nextDuration > 0
+                ? nextDuration
+                : durationRef.current
+            );
 
             if (
               lastObservedTimeRef.current === null ||
@@ -795,8 +753,6 @@ export function VlcFallbackPlayer({
 
               hasStartedRef.current = true;
               reconnectingRef.current = false;
-              // عاد البث وحده: ألغِ إعادة التشغيل المنتظرة
-              clearRetryTimer();
 
               if (stableSinceRef.current === 0) {
                 stableSinceRef.current = Date.now();
@@ -828,7 +784,7 @@ export function VlcFallbackPlayer({
         onEnd={handleEnd}
       />
 
-      {showSpinner ? (
+      {isBuffering ? (
         <View
           style={styles.loadingLayer}
           pointerEvents="none"

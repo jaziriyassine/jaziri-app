@@ -204,7 +204,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 2,
     borderColor: 'transparent',
-    borderRadius: 12,
+    borderRadius: 14,
     paddingBottom: 5,
   },
 
@@ -217,13 +217,13 @@ const styles = StyleSheet.create({
   },
 
   posterWrap: {
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  typeBadge: { display: 'none',
+  typeBadge: {
     position: 'absolute',
     top: 9,
     right: 9,

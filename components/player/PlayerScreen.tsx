@@ -24,7 +24,7 @@ import {
 
 const MAX_RELOAD_ATTEMPTS = 4;
 const STALL_CHECK_INTERVAL_MS = 500;
-const STALL_THRESHOLD_MS = 15000;
+const STALL_THRESHOLD_MS = 3000;
 
 export type RefreshMode =
   | 'manual'
@@ -110,10 +110,10 @@ export default function PlayerScreen() {
   const isHls = isHlsSource(source);
 
   // VLC هو المشغل الافتراضي؛ لا نحمّل نفس البث في Expo بالتوازي.
-  const [engine, setEngine] = useState<'expo' | 'vlc' | null>(null);
+  const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
 
   const player = useVideoPlayer(
-    null, // التحميل يتم مرة واحدة عبر replaceAsync
+    engine === 'expo' ? toVideoSource(source) : null,
     (instance) => {
       instance.loop = false;
       instance.keepScreenOnWhilePlaying = true;
@@ -207,6 +207,9 @@ export default function PlayerScreen() {
   useEffect(() => {
     let cancelled = false;
 
+    setEngine('vlc');
+    previousEngineRef.current = 'vlc';
+
     void getPlayerSettings()
       .then((settings) => {
         if (cancelled) return;
@@ -215,17 +218,19 @@ export default function PlayerScreen() {
           ? settings.preferredEngineChannels
           : settings.preferredEngineMovies;
 
-        setEngine(preferred === 'expo' ? 'expo' : 'vlc');
+        if (preferred === 'expo') {
+          setEngine('expo');
+        }
       })
       .catch(() => {
-        if (!cancelled) setEngine('vlc');
+        // VLC يبقى الافتراضي إذا تعذرت قراءة الإعدادات.
       });
 
     return () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLive]);
+  }, [source]);
 
   const [error, setError] = useState('');
   const [silentRecovery, setSilentRecovery] = useState(false);
@@ -470,7 +475,10 @@ export default function PlayerScreen() {
   // إذا اختار المستخدم Expo من الإعدادات، حمّل المصدر عليه.
   // لا يوجد تحويل تلقائي من VLC إلى Expo هنا.
   useEffect(() => {
-    if (engine === 'expo') {
+    if (
+      previousEngineRef.current === 'vlc' &&
+      engine === 'expo'
+    ) {
       let cancelled = false;
 
       const startExpo = async () => {
@@ -516,6 +524,14 @@ export default function PlayerScreen() {
       setActiveChannel(channel);
 
       try {
+        if (engine === 'expo') {
+          await player.replaceAsync(
+            toVideoSource(channel.streamUrl)
+          );
+
+          player.play();
+        }
+
         recordChannelWatch(channel.id, channel.name);
       } catch (switchError) {
         setError(
@@ -897,10 +913,6 @@ export default function PlayerScreen() {
       // تجاهل الإغلاق المتزامن.
     }
   }, [player]);
-
-  if (engine === null) {
-    return <View style={styles.root} />;
-  }
 
   if (engine === 'vlc') {
     return (
