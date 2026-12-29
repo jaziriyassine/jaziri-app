@@ -163,7 +163,7 @@ export default function HomeScreen() {
             <SectionTitle title={t('home_continue')} count={String(continueWatching.length)} />
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.continueRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               {continueWatching.slice(0, isTV ? 8 : 6).map((item) => (
-                <Pressable key={item.key} focusable onPress={() => openContinue(item)} style={({ focused, pressed }) => [styles.continueCard, { width: isTV ? 230 : 190, backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border }, focused && styles.focused, pressed && styles.pressed]}>
+                <Pressable key={item.key} focusable onPress={() => openContinue(item)} style={({ pressed }) => [styles.continueCard, { width: isTV ? 230 : 190, backgroundColor: colors.card, borderColor: colors.border }, pressed && styles.pressed]}>
                   <View style={[styles.continueIcon, { backgroundColor: colors.muted }]}><Feather name="play-circle" size={25} color={colors.primary} /></View>
                   <View style={styles.continueCopy}>
                     <Text numberOfLines={1} style={[styles.continueTitle, { color: colors.foreground }]}>{item.title}</Text>
@@ -181,7 +181,7 @@ export default function HomeScreen() {
           {channels.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.channelRow, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
               {channels.slice(0, isTV ? 12 : 8).map((channel) => (
-                <Pressable key={channel.id} focusable onPress={() => openChannel(channel)} style={({ focused, pressed }) => [styles.channelCard, { backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border }, focused && styles.focused, pressed && styles.pressed]}>
+                <Pressable key={channel.id} focusable onPress={() => openChannel(channel)} style={({ pressed }) => [styles.channelCard, { backgroundColor: colors.card, borderColor: colors.border }, pressed && styles.pressed]}>
                   <View style={[styles.channelLogo, { backgroundColor: colors.muted }]}>
                     {remoteImage(channel.logoUrl) ? <Image source={remoteImage(channel.logoUrl)} style={styles.channelImage} contentFit="contain" /> : <Feather name="tv" size={24} color={colors.primary} />}
                   </View>
@@ -211,7 +211,7 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        <Pressable focusable onPress={() => router.push('/match-day')} style={({ focused, pressed }) => [styles.matchBanner, { backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border }, focused && styles.focused, pressed && styles.pressed, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+        <Pressable focusable onPress={() => router.push('/match-day')} style={({ pressed }) => [styles.matchBanner, { backgroundColor: colors.card, borderColor: colors.border }, pressed && styles.pressed, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
           <View style={[styles.matchIcon, { backgroundColor: colors.muted }]}><Feather name="calendar" size={22} color={colors.primary} /></View>
           <View style={styles.matchCopy}>
             <Text style={[styles.matchTitle, { color: colors.foreground }]}>{t('home_match_day')}</Text>
