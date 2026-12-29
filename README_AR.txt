@@ -1,24 +1,19 @@
-JAZIRI IPTV - TypeScript fixes
+إصلاحات JAZIRI IPTV
+===================
 
-انسخ الملفات الموجودة داخل هذا الأرشيف إلى نفس المسارات في مستودع GitHub واستبدل الملفات القديمة.
+الملفات الموجودة في هذا الأرشيف هي الملفات المعدلة فقط، مع الحفاظ على مساراتها الأصلية.
 
-الملفات:
-- app/series/[id].tsx
-- app/settings.tsx
-- components/AppSidebar.tsx
-- context/AppContext.tsx
-- data/firebaseAuth.ts
-- data/lazyCatalog.ts
-- hooks/useColors.ts
+التغييرات:
+1) app/home.tsx: إعادة بناء الصفحة الرئيسية بواجهة جديدة تشمل المحتوى المميز، متابعة المشاهدة، القنوات، الأفلام، المسلسلات، ومباريات اليوم.
+2) app/_layout.tsx + package.json + pnpm-lock.yaml: تفعيل إبقاء الشاشة مستيقظة أثناء وجود التطبيق في المقدمة عبر expo-keep-awake.
+3) components/player/VlcFallbackPlayer.tsx: إزالة شاشة/طبقة التحميل ورسالة إعادة الاتصال وأزرار إعادة الاتصال التي كانت تظهر فوق فيديو VLC. تبقى آلية إعادة الاتصال التلقائي كما هي.
+4) components/ErrorFallback.tsx + utils/errorLog.ts + app/_layout.tsx: تسجيل أخطاء React الداخلية محلياً في AsyncStorage مع الرسالة وstack وcomponent stack، والاحتفاظ بسلوك إعادة تشغيل التطبيق.
 
-ملاحظات:
-- تم حذف الخاصية inverted غير المدعومة في ScrollView.
-- تم نقل تتبع التركيز في عناصر SwitchRow وOptionButton إلى onFocus/onBlur.
-- تم إزالة focused من callbacks التي لا تدعمه PressableStateCallbackType.
-- تم إضافة تعريفات حقول Firebase snake_case.
-- تم إصلاح type predicate في lazyCatalog.
-- تم ضبط نوع hasMore صراحة على boolean.
-- تم إصلاح cast الخاص بلوحة الألوان مع إبقاء radius منفصلًا.
+طريقة التطبيق:
+- فك الضغط في جذر مستودع jaziri-app مع السماح باستبدال الملفات.
+- شغّل: pnpm install --frozen-lockfile
+- ثم: pnpm run typecheck
 
-لم يتم تعديل VLC أو روابط التشغيل أو إعدادات البث.
-هذا الأرشيف لم يتم اختباره داخل GitHub Actions؛ شغّل workflow للتحقق بعد استبدال الملفات.
+ملاحظة التحقق:
+تم التحقق من تحليل TypeScript/TSX للملفات المعدلة ومن سلامة package.json وpnpm-lock.yaml.
+لم يتم تشغيل typecheck الكامل أو بناء APK في هذه البيئة لعدم توفر node_modules.

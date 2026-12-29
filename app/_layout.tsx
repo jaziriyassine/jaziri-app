@@ -31,16 +31,21 @@ import {
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { useKeepAwake } from 'expo-keep-awake';
 
 import { AppProvider } from '@/context/AppContext';
 import { LanguageProvider } from '@/context/LanguageContext';
 import { LibraryProvider } from '@/context/LibraryContext';
+import { recordAppError } from '@/utils/errorLog';
 
 void SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
+  // Keep the device awake while JAZIRI is in the foreground.
+  useKeepAwake('jaziri-app-foreground');
+
   return (
     <Stack
       screenOptions={{
@@ -106,7 +111,9 @@ export default function RootLayout() {
 
   return (
     <SafeAreaProvider>
-      <ErrorBoundary>
+      <ErrorBoundary onError={(error, componentStack) => {
+        void recordAppError(error, componentStack);
+      }}>
         <QueryClientProvider client={queryClient}>
           <LanguageProvider>
             <AppProvider>

@@ -10,7 +10,6 @@ import React, {
 } from 'react';
 
 import {
-  ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
@@ -114,8 +113,6 @@ export function VlcFallbackPlayer({
   const [streamKey, setStreamKey] = useState(0);
 
   const [paused, setPaused] = useState(false);
-  const [isBuffering, setIsBuffering] = useState(true);
-  const [showSpinner, setShowSpinner] = useState(true);
   const [bufferBoost, setBufferBoost] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
 
@@ -126,9 +123,6 @@ export function VlcFallbackPlayer({
   const [duration, setDuration] = useState(0);
   const [seekPosition, setSeekPosition] = useState(0);
 
-  const [connectionMessage, setConnectionMessage] = useState(
-    'جارٍ الاتصال بالبث...'
-  );
 
   const mountedRef = useRef(true);
   const pausedRef = useRef(false);
@@ -168,20 +162,6 @@ export function VlcFallbackPlayer({
   useEffect(() => {
     refreshCallbackRef.current = onRefreshSource;
   }, [onRefreshSource]);
-
-  // لا نُظهر دائرة التحميل للتوقفات القصيرة أثناء التشغيل.
-  useEffect(() => {
-    if (!isBuffering) {
-      setShowSpinner(false);
-      return undefined;
-    }
-
-    const timer = setTimeout(
-      () => setShowSpinner(true),
-      hasStartedRef.current ? 1500 : 0,
-    );
-    return () => clearTimeout(timer);
-  }, [isBuffering]);
 
   const clearRetryTimer = useCallback(() => {
     if (retryTimerRef.current) {
@@ -238,7 +218,7 @@ export function VlcFallbackPlayer({
    * عند توفر دالة تحديث المصدر، نحاول جلب رابط جديد قبل إعادة التشغيل.
    */
   const scheduleReconnect = useCallback(
-    (reason: string) => {
+    (_reason: string) => {
       if (
         !mountedRef.current ||
         reconnectingRef.current ||
@@ -249,10 +229,6 @@ export function VlcFallbackPlayer({
       }
 
       if (isLive && !autoRestartEnabled) {
-        setIsBuffering(false);
-        setConnectionMessage(
-          'انقطع البث. يمكنك إعادة الاتصال يدوياً.'
-        );
         return;
       }
 
@@ -266,8 +242,6 @@ export function VlcFallbackPlayer({
       lastProgressAtRef.current = Date.now();
       lastObservedTimeRef.current = null;
 
-      setIsBuffering(true);
-      setConnectionMessage(reason);
 
       clearRetryTimer();
 
@@ -409,8 +383,6 @@ export function VlcFallbackPlayer({
     setPaused(false);
     pausedRef.current = false;
 
-    setIsBuffering(true);
-    setConnectionMessage('جارٍ إعادة الاتصال...');
 
     if (refreshCallbackRef.current) {
       try {
@@ -622,8 +594,6 @@ export function VlcFallbackPlayer({
     setPaused(false);
     pausedRef.current = false;
 
-    setIsBuffering(true);
-    setConnectionMessage('جارٍ الاتصال بالبث...');
     setBufferBoost(0);
 
     notifyProgress(0, 0);
@@ -736,8 +706,7 @@ export function VlcFallbackPlayer({
             applyResumePosition(loadedDuration);
           }
 
-          setIsBuffering(false);
-        }}
+          }}
         onProgress={(event: VlcProgressEvent) => {
           const nextTime = toSeconds(event?.currentTime);
           const nextDuration = toSeconds(event?.duration);
@@ -777,25 +746,14 @@ export function VlcFallbackPlayer({
               if (stableSinceRef.current === 0) {
                 stableSinceRef.current = Date.now();
               }
-
-              setIsBuffering(false);
             }
-          }
-        }}
-        onBuffering={() => {
-          if (!pausedRef.current) {
-            setIsBuffering(true);
           }
         }}
         onPlaying={() => {
           hasStartedRef.current = true;
           reconnectingRef.current = false;
-
           lastProgressAtRef.current = Date.now();
           stableSinceRef.current = Date.now();
-
-          setIsBuffering(false);
-          setConnectionMessage('متصل');
         }}
         onPaused={() => {
           // حالة الإيقاف يتحكم بها المستخدم.
@@ -803,28 +761,6 @@ export function VlcFallbackPlayer({
         onError={handleError}
         onEnd={handleEnd}
       />
-
-      {showSpinner ? (
-        <View
-          style={styles.loadingLayer}
-          pointerEvents="none"
-        >
-          <ActivityIndicator
-            size="large"
-            color={colors.primary}
-          />
-
-          <Text style={styles.connectionText}>
-            {connectionMessage}
-          </Text>
-
-          {retryCountRef.current > 0 ? (
-            <Text style={styles.retryCount}>
-              محاولة الاتصال {retryCountRef.current}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
 
       <Pressable
         style={styles.touchSurface}
@@ -957,25 +893,6 @@ export function VlcFallbackPlayer({
         </>
       ) : null}
 
-      {showSpinner ? (
-        <Pressable
-          style={styles.retryOverlayButton}
-          onPress={() => void retryManually()}
-          focusable
-          accessibilityRole="button"
-          accessibilityLabel="إعادة الاتصال الآن"
-        >
-          <Feather
-            name="refresh-cw"
-            size={16}
-            color="#FFFFFF"
-          />
-
-          <Text style={styles.retryOverlayText}>
-            إعادة الاتصال الآن
-          </Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -986,28 +903,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
 
-  loadingLayer: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    zIndex: 4,
-    backgroundColor: 'rgba(0,0,0,0.28)',
-  },
 
-  connectionText: {
-    color: '#FFFFFF',
-    fontFamily: 'Inter_500Medium',
-    fontSize: 13,
-    textAlign: 'center',
-    paddingHorizontal: 20,
-  },
-
-  retryCount: {
-    color: 'rgba(255,255,255,0.75)',
-    fontFamily: 'Inter_400Regular',
-    fontSize: 11,
-  },
 
   touchSurface: {
     ...StyleSheet.absoluteFillObject,
@@ -1117,23 +1013,5 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
 
-  retryOverlayButton: {
-    position: 'absolute',
-    alignSelf: 'center',
-    bottom: 95,
-    zIndex: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(0,0,0,0.78)',
-  },
 
-  retryOverlayText: {
-    color: '#FFFFFF',
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 12,
-  },
 });
