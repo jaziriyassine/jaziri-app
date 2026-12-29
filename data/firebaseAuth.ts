@@ -121,9 +121,9 @@ const refreshSession = async (): Promise<string> => {
   const payload = await response.json() as AuthPayload;
 
   return saveSession({
-    idToken: payload.id_token ?? payload.idToken,
-    refreshToken: payload.refresh_token ?? payload.refreshToken,
-    expiresIn: payload.expires_in ?? payload.expiresIn,
+    idToken: payload.idToken,
+    refreshToken: payload.refreshToken,
+    expiresIn: payload.expiresIn,
   });
 };
 

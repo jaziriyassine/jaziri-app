@@ -788,7 +788,7 @@ export function AppProvider({
       );
 
       let cursor = cursors[collection];
-      let more = hasMore[collection];
+      let more: boolean = hasMore[collection];
 
       let accumulatedMovies = movies;
       let accumulatedSeries = series;

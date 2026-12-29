@@ -471,7 +471,7 @@ export async function readLazyMedia(
   const hasMore = ids.length > limit;
   const selectedIds = ids.slice(0, limit);
 
-  const items = await mapWithConcurrency(
+  const items = await mapWithConcurrency<string, Record<string, unknown> | null>(
     selectedIds,
     16,
     async (id) => {
@@ -493,8 +493,7 @@ export async function readLazyMedia(
 
   return {
     items: items.filter(
-      (item): item is Record<string, unknown> =>
-        item !== null,
+      (item): item is Record<string, unknown> => item !== null,
     ),
     nextCursor: selectedIds.at(-1),
     hasMore,
