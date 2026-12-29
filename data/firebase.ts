@@ -66,7 +66,7 @@ export const signInAnonymously = async (): Promise<void> => {
     return;
   }
 
-  await getAuthToken(false);
+  await getAuthToken(true);
 };
 
 /**
@@ -92,26 +92,19 @@ const databaseRequest = async <T>(
   ): Promise<Response> => {
     const token = await getAuthToken(forceRefresh);
 
-    // Firebase Realtime Database REST requires Firebase ID tokens in
-    // the `auth` query parameter. Authorization: Bearer is for Google
-    // OAuth2 access tokens and causes 401 with Firebase ID tokens.
-    const target = withQuery(url, {
+    const query: Record<string, string> = {
       ...params,
       auth: token,
-    });
-    const requestOptions: RequestInit = {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-      },
     };
 
-    // One bounded retry for transient transport failures only.
+    const target = withQuery(url, query);
+
+    // محاولة ثانية عند انقطاع الشبكة أو انتهاء المهلة.
     try {
-      return await fetchWithTimeout(target, requestOptions, timeoutMs);
+      return await fetchWithTimeout(target, undefined, timeoutMs);
     } catch {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      return fetchWithTimeout(target, requestOptions, timeoutMs);
+      return fetchWithTimeout(target, undefined, timeoutMs);
     }
   };
 
@@ -179,20 +172,9 @@ export type CodeRecord = {
 export const readCode = async (
   code: string
 ): Promise<CodeRecord | null> => {
-  const normalizedCode = String(code ?? '').trim();
-  // Activation codes are path segments, not arbitrary database paths.
-  // Reject separators and control characters before constructing a path.
-  if (
-    !normalizedCode ||
-    normalizedCode.length > 128 ||
-    /[\/\u0000-\u001f\u007f]/.test(normalizedCode)
-  ) {
-    throw new Error('رمز التفعيل غير صالح.');
-  }
-
   const payload = await databaseRequest<
     boolean | CodeRecord | null
-  >(`app_config/${normalizedCode}`);
+  >(`app_config/${code}`);
 
   if (payload === null || payload === false) {
     return payload === false

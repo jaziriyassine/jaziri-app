@@ -8,8 +8,6 @@ import type {
 
 const CATALOG_CACHE_FILE =
   `${FileSystem.documentDirectory}jaziri-catalog-cache-v3.json`;
-const CATALOG_CACHE_TEMP = `${CATALOG_CACHE_FILE}.tmp`;
-const CATALOG_CACHE_BACKUP = `${CATALOG_CACHE_FILE}.bak`;
 
 export type CatalogCursors = {
   channels?: string;
@@ -49,65 +47,42 @@ const emptySnapshot = (): CatalogSnapshot => ({
 
 export const readCatalogSnapshot =
   async (): Promise<CatalogSnapshot | null> => {
-    // جرّب الملف الأساسي أولاً، ثم النسخة الاحتياطية إذا انقطع الحفظ.
-    for (const path of [CATALOG_CACHE_FILE, CATALOG_CACHE_BACKUP]) {
-      try {
-        const info = await FileSystem.getInfoAsync(path);
-        if (!info.exists) continue;
+    try {
+      const info = await FileSystem.getInfoAsync(
+        CATALOG_CACHE_FILE
+      );
 
-        const raw = await FileSystem.readAsStringAsync(path);
-        const parsed = JSON.parse(raw) as CatalogSnapshot;
+      if (!info.exists) return null;
 
-        if (
-          parsed &&
-          Array.isArray(parsed.channels) &&
-          Array.isArray(parsed.movies) &&
-          Array.isArray(parsed.series) &&
-          parsed.cursors &&
-          parsed.hasMore
-        ) {
-          return parsed;
-        }
-      } catch {
-        // انتقل إلى النسخة الاحتياطية عند تلف الملف الأساسي.
+      const raw = await FileSystem.readAsStringAsync(
+        CATALOG_CACHE_FILE
+      );
+
+      const parsed = JSON.parse(raw) as CatalogSnapshot;
+
+      if (
+        !parsed ||
+        !Array.isArray(parsed.channels)
+      ) {
+        return null;
       }
-    }
 
-    return null;
+      return parsed;
+    } catch {
+      return null;
+    }
   };
 
 export const writeCatalogSnapshot = async (
   snapshot: CatalogSnapshot
 ): Promise<void> => {
   try {
-    // لا نكتب فوق النسخة الوحيدة مباشرة: اكتب مؤقتاً ثم بدّل الملفات.
     await FileSystem.writeAsStringAsync(
-      CATALOG_CACHE_TEMP,
+      CATALOG_CACHE_FILE,
       JSON.stringify(snapshot)
     );
-
-    const activeInfo = await FileSystem.getInfoAsync(CATALOG_CACHE_FILE);
-    const backupInfo = await FileSystem.getInfoAsync(CATALOG_CACHE_BACKUP);
-
-    if (activeInfo.exists) {
-      if (backupInfo.exists) {
-        await FileSystem.deleteAsync(CATALOG_CACHE_BACKUP, { idempotent: true });
-      }
-
-      await FileSystem.moveAsync({
-        from: CATALOG_CACHE_FILE,
-        to: CATALOG_CACHE_BACKUP,
-      });
-    }
-
-    await FileSystem.moveAsync({
-      from: CATALOG_CACHE_TEMP,
-      to: CATALOG_CACHE_FILE,
-    });
-
-    await FileSystem.deleteAsync(CATALOG_CACHE_BACKUP, { idempotent: true });
   } catch {
-    // فشل التخزين المحلي لا يوقف التطبيق؛ تبقى النسخة الاحتياطية قابلة للاسترجاع.
+    // فشل التخزين المحلي لا يوقف التطبيق.
   }
 };
 
@@ -209,15 +184,18 @@ export const clearCatalogSnapshot =
     pendingSnapshot = null;
     pendingBase = null;
 
-    for (const path of [
-      CATALOG_CACHE_FILE,
-      CATALOG_CACHE_TEMP,
-      CATALOG_CACHE_BACKUP,
-    ]) {
-      try {
-        await FileSystem.deleteAsync(path, { idempotent: true });
-      } catch {
-        // ignore
+    try {
+      const info = await FileSystem.getInfoAsync(
+        CATALOG_CACHE_FILE
+      );
+
+      if (info.exists) {
+        await FileSystem.deleteAsync(
+          CATALOG_CACHE_FILE,
+          { idempotent: true }
+        );
       }
+    } catch {
+      // ignore
     }
   };

@@ -4,7 +4,6 @@ import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { usePreventScreenCapture } from 'expo-screen-capture';
-import { useKeepAwake } from 'expo-keep-awake';
 import { useApp } from '@/context/AppContext';
 import { useLibrary } from '@/context/LibraryContext';
 import { useColors } from '@/hooks/useColors';
@@ -21,7 +20,6 @@ import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 import {
   refreshMovieSource,
   refreshEpisodeSource,
-  refreshLiveChannelSource,
 } from '@/data/playerSource';
 
 const MAX_RELOAD_ATTEMPTS = 4;
@@ -81,8 +79,6 @@ export default function PlayerScreen() {
   } = useLibrary();
 
   usePreventScreenCapture('streambox-player');
-  // يبقي الشاشة مضاءة أثناء المشاهدة في VLC وExpo، ويُحرر القفل عند مغادرة المشغّل.
-  useKeepAwake('jaziri-player');
 
   const isLive = params.kind === 'live';
 
@@ -115,6 +111,7 @@ export default function PlayerScreen() {
 
   // VLC هو المشغل الافتراضي؛ لا نحمّل نفس البث في Expo بالتوازي.
   const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
+  const [settingsReady, setSettingsReady] = useState(false);
 
   const player = useVideoPlayer(
     engine === 'expo' ? toVideoSource(source) : null,
@@ -162,15 +159,14 @@ export default function PlayerScreen() {
     []
   );
 
-  // تجديد روابط القنوات والأفلام والحلقات عند إعادة اتصال VLC.
+  // تجديد رابط الفيلم أو الحلقة عند طلب VLC رابطاً جديداً.
+  // القنوات المباشرة تحتفظ بآلية إعادة الاتصال الحالية.
   const refreshVlcSource = useCallback(async (): Promise<
     string | null
   > => {
-    try {
-      if (isLive) {
-        return await refreshLiveChannelSource(source);
-      }
+    if (isLive) return null;
 
+    try {
       if (
         params.kind === 'movie' &&
         params.movieId
@@ -202,7 +198,6 @@ export default function PlayerScreen() {
     }
   }, [
     isLive,
-    source,
     params.kind,
     params.movieId,
     params.seriesId,
@@ -213,9 +208,6 @@ export default function PlayerScreen() {
   useEffect(() => {
     let cancelled = false;
 
-    setEngine('vlc');
-    previousEngineRef.current = 'vlc';
-
     void getPlayerSettings()
       .then((settings) => {
         if (cancelled) return;
@@ -224,12 +216,12 @@ export default function PlayerScreen() {
           ? settings.preferredEngineChannels
           : settings.preferredEngineMovies;
 
-        if (preferred === 'expo') {
-          setEngine('expo');
-        }
+        setEngine(preferred === 'expo' ? 'expo' : 'vlc');
+        setSettingsReady(true);
       })
       .catch(() => {
         // VLC يبقى الافتراضي إذا تعذرت قراءة الإعدادات.
+        if (!cancelled) setSettingsReady(true);
       });
 
     return () => {
@@ -920,6 +912,11 @@ export default function PlayerScreen() {
     }
   }, [player]);
 
+  // ننتظر قراءة المشغل المختار حتى لا نفتح اتصالاً بـVLC ثم نغلقه.
+  if (!settingsReady) {
+    return <View style={[styles.root, { backgroundColor: colors.background }]} />;
+  }
+
   if (engine === 'vlc') {
     return (
       <View
@@ -940,7 +937,6 @@ export default function PlayerScreen() {
           )}
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
-          live={isLive ? { channels, current: activeChannel, onSelect: switchChannel } : undefined}
         />
       </View>
     );

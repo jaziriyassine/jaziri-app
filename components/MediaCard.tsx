@@ -1,6 +1,7 @@
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -204,7 +205,7 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 2,
     borderColor: 'transparent',
-    borderRadius: 14,
+    borderRadius: 12,
     paddingBottom: 5,
   },
 
@@ -217,13 +218,13 @@ const styles = StyleSheet.create({
   },
 
   posterWrap: {
-    borderRadius: 12,
+    borderRadius: 10,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
 
-  typeBadge: {
+  typeBadge: { display: 'none',
     position: 'absolute',
     top: 9,
     right: 9,

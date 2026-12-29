@@ -101,30 +101,28 @@ async function request<T>(
 ): Promise<T> {
   const token = await assertSeriesIndexerAdmin();
 
-  // Firebase ID tokens for Realtime Database REST must be passed as auth=.
   const query = new URLSearchParams({
     ...params,
     auth: token,
-  }).toString();
+  });
+
   const url =
     `${firebaseConfig.databaseUrl}/` +
-    `${encodePath(path)}.json?${query}`;
+    `${encodePath(path)}.json?${query.toString()}`;
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      signal: controller.signal,
-      headers: {
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
+  const response = await fetch(url, {
+    method,
+    headers:
+      body === undefined
+        ? undefined
+        : {
+            'Content-Type': 'application/json',
+          },
+    body:
+      body === undefined
+        ? undefined
+        : JSON.stringify(body),
+  });
 
   if (!response.ok) {
     throw new Error(

@@ -15,6 +15,13 @@ const LANGUAGE_KEY = 'jaziri-language';
 
 const translations = {
   ar: {
+    nav_live: 'القنوات المباشرة',
+    nav_movies: 'الأفلام',
+    nav_series: 'المسلسلات',
+    nav_match: 'مباريات اليوم',
+    nav_search: 'البحث',
+    nav_settings: 'الإعدادات',
+    home_continue: 'متابعة المشاهدة',
     settings: 'الإعدادات',
     settings_eyebrow: 'الحساب',
     account_section: 'الحساب',
@@ -140,6 +147,13 @@ const translations = {
   },
 
   en: {
+    nav_live: 'Live TV',
+    nav_movies: 'Movies',
+    nav_series: 'Series',
+    nav_match: 'Match Day',
+    nav_search: 'Search',
+    nav_settings: 'Settings',
+    home_continue: 'Continue watching',
     settings: 'Settings',
     settings_eyebrow: 'ACCOUNT',
     account_section: 'Account',
@@ -265,6 +279,13 @@ const translations = {
   },
 
   fr: {
+    nav_live: 'TV en direct',
+    nav_movies: 'Films',
+    nav_series: 'Séries',
+    nav_match: 'Matchs du jour',
+    nav_search: 'Recherche',
+    nav_settings: 'Paramètres',
+    home_continue: 'Reprendre la lecture',
     settings: 'Paramètres',
     settings_eyebrow: 'COMPTE',
     account_section: 'Compte',

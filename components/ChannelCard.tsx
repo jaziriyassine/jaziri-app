@@ -3,11 +3,11 @@ import { Image } from 'expo-image';
 import React from 'react';
 
 import {
-  Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 
 import { Feather } from '@expo/vector-icons';
 
@@ -101,6 +101,7 @@ export function ChannelCard({
             source={{ uri: channel.logoUrl }}
             style={styles.image}
             contentFit="contain"
+            cachePolicy="memory-disk"
             cachePolicy="memory-disk"
             transition={150}
           />
@@ -228,8 +229,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row-reverse',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 13,
-    paddingVertical: 13,
+    borderRadius: 10,
+    paddingVertical: 11,
     paddingHorizontal: 13,
     minHeight: 78,
   },
@@ -237,7 +238,7 @@ const styles = StyleSheet.create({
   gridCard: {
     width: '100%',
     minHeight: 160,
-    borderRadius: 14,
+    borderRadius: 12,
     paddingTop: 18,
     paddingBottom: 13,
     paddingHorizontal: 10,

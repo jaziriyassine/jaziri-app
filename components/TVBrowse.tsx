@@ -1,0 +1,153 @@
+import { router } from 'expo-router';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ChannelCard } from '@/components/ChannelCard';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
+import { MediaCard } from '@/components/MediaCard';
+import { useApp } from '@/context/AppContext';
+import { useLanguage } from '@/context/LanguageContext';
+import { useColors } from '@/hooks/useColors';
+import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
+
+type Kind = 'channels' | 'movies' | 'series';
+const TITLES = { channels: 'nav_live', movies: 'nav_movies', series: 'nav_series' } as const;
+
+/** تخطيط موحّد: التصنيفات على الجانب والمحتوى في شبكة. */
+export function TVBrowse({ kind }: { kind: Kind }) {
+  const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const app = useApp();
+  const { t, language } = useLanguage();
+  const [category, setCategory] = useState('');
+  const [query, setQuery] = useState('');
+  const search = useDeferredValue(query.trim().toLocaleLowerCase());
+  const items: any[] = app[kind];
+
+  useGlobalRemoteShortcuts(kind === 'channels' ? { guide: true } : undefined);
+
+  useEffect(() => {
+    if (!app.booting && !app.session) router.replace('/');
+  }, [app.booting, app.session]);
+
+  const groupOf = (item: any): string => String((kind === 'channels' ? item.category : item.genre) ?? '');
+
+  const categories = useMemo(() => {
+    const imported = kind === 'channels' ? Object.values(app.categoryNames).map((n) => String(n ?? '').trim()) : [];
+    const names = imported.some(Boolean) ? imported : items.map(groupOf);
+    return ['', ...Array.from(new Set(names.filter(Boolean)))];
+  }, [kind, items, app.categoryNames]);
+
+  const filtered = useMemo(
+    () => items.filter((item) =>
+      (!category || groupOf(item) === category) &&
+      (!search || `${item.name ?? item.title} ${groupOf(item)}`.toLocaleLowerCase().includes(search))),
+    [items, category, search],
+  );
+
+  const wide = width >= 700;
+  const side = wide ? Math.min(240, width * 0.22) : 0;
+  const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 190 : 150)));
+  const rtl = language === 'ar';
+
+  const more = () => {
+    if (!app.loading && !app.loadingMore && !search && app.hasMore[kind] && items.length > 0) {
+      void app.loadMore(kind);
+    }
+  };
+
+  const button = (label: string, onPress: () => void, active = false) => (
+    <Pressable
+      focusable
+      hasTVPreferredFocus={active && !query}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[s.button, { backgroundColor: active ? colors.primary : colors.card }]}
+    >
+      <Text numberOfLines={1} style={[s.text, { color: active ? colors.primaryForeground : colors.foreground }]}>{label}</Text>
+    </Pressable>
+  );
+
+  return (
+    <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + 16 }]}>
+      <View style={[s.header, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
+        <Text style={[s.title, { color: colors.foreground }]}>{t(TITLES[kind])}</Text>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('nav_search')}
+          placeholderTextColor={colors.mutedForeground}
+          style={[s.input, { color: colors.foreground, backgroundColor: colors.card, textAlign: rtl ? 'right' : 'left' }]}
+        />
+        {kind === 'channels' ? button('EPG', () => router.push('/guide')) : null}
+      </View>
+
+      <View style={{ flex: 1, flexDirection: wide ? (rtl ? 'row-reverse' : 'row') : 'column' }}>
+        <View style={wide ? { width: side } : undefined}>
+          <FlatList
+            data={categories}
+            horizontal={!wide}
+            keyExtractor={(name) => name || 'all'}
+            contentContainerStyle={s.list}
+            renderItem={({ item }) => button(item || t('channels_all'), () => setCategory(item), item === category)}
+          />
+        </View>
+
+        <FlatList
+          key={columns}
+          style={{ flex: 1 }}
+          data={filtered}
+          numColumns={columns}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 24 }]}
+          initialNumToRender={columns * 3}
+          maxToRenderPerBatch={columns * 2}
+          windowSize={5}
+          onEndReached={more}
+          onEndReachedThreshold={0.6}
+          renderItem={({ item }) => (
+            <View style={{ width: `${100 / columns}%`, padding: 6, alignItems: 'center' }}>
+              {kind === 'channels' ? (
+                <View style={{ alignSelf: 'stretch' }}>
+                  <ChannelCard
+                    channel={item}
+                    variant="grid"
+                    onPress={() => router.push({ pathname: '/player', params: { title: item.name, url: item.streamUrl, kind: 'live', channelId: item.id } })}
+                  />
+                </View>
+              ) : (
+                <MediaCard
+                  item={item}
+                  posterSize={width >= 900 ? 'large' : 'medium'}
+                  onPress={() => router.push({ pathname: kind === 'movies' ? '/movie/[id]' : '/series/[id]', params: { id: item.id } })}
+                />
+              )}
+            </View>
+          )}
+          ListEmptyComponent={app.loading ? (
+            <ActivityIndicator size="large" color={colors.primary} />
+          ) : (
+            <Text style={[s.text, { color: colors.mutedForeground }]}>
+              {app.lastError ?? t(search ? 'no_matching_results' : 'channels_empty')}
+            </Text>
+          )}
+          ListFooterComponent={app.loadingMore === kind ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : app.lastError ? button(t('retry'), () => void app.refreshCatalog()) : null}
+        />
+      </View>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, paddingHorizontal: 16 },
+  header: { alignItems: 'center', gap: 12, marginBottom: 12 },
+  title: { fontFamily: 'Inter_700Bold', fontSize: 22 },
+  input: { flex: 1, minHeight: 46, borderRadius: 12, paddingHorizontal: 14 },
+  list: { gap: 8, padding: 4 },
+  button: { minHeight: 48, paddingHorizontal: 16, borderRadius: 12, justifyContent: 'center' },
+  text: { fontFamily: 'Inter_600SemiBold', fontSize: 15, textAlign: 'center' },
+});

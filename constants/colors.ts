@@ -15,53 +15,45 @@
 const colors = {
   light: {
     // Legacy aliases (kept for backward compatibility)
-    text: '#F2F7FC',
-    tint: '#43D8EA',
+    text: '#EFFAF8',
+    tint: '#35D6B5',
 
     // Core surfaces
-    background: '#0A101C',
-    foreground: '#F2F7FC',
+    background: '#05131A',
+    foreground: '#EFFAF8',
 
     // Cards / elevated surfaces
-    card: '#182334',
-    cardForeground: '#F2F7FC',
+    card: '#0C212B',
+    cardForeground: '#EFFAF8',
 
     // Primary action color (buttons, links, active states)
-    primary: '#43D8EA',
-    primaryForeground: '#06131B',
+    primary: '#35D6B5',
+    primaryForeground: '#032019',
 
     // Secondary / less-emphasis interactive surfaces
-    secondary: '#202D40',
-    secondaryForeground: '#F2F7FC',
+    secondary: '#143140',
+    secondaryForeground: '#EFFAF8',
 
     // Muted / subdued elements (dividers, timestamps, placeholders)
-    muted: '#253247',
-    mutedForeground: '#9AAABD',
+    muted: '#102A36',
+    mutedForeground: '#8FB0B8',
 
     // Accent highlights (badges, selected items, focus rings)
-    accent: '#43D8EA',
-    accentForeground: '#06131B',
+    accent: '#35D6B5',
+    accentForeground: '#032019',
 
     // Destructive actions (delete, error states)
     destructive: '#FF647C',
     destructiveForeground: '#FFFFFF',
 
     // Borders and input outlines
-    border: '#35445A',
-    input: '#35445A',
-  },
-
-  dark: {
-    text: '#F2F7FC', tint: '#43D8EA', background: '#0A101C', foreground: '#F2F7FC',
-    card: '#182334', cardForeground: '#F2F7FC', primary: '#43D8EA', primaryForeground: '#06131B',
-    secondary: '#202D40', secondaryForeground: '#F2F7FC', muted: '#253247', mutedForeground: '#9AAABD',
-    accent: '#43D8EA', accentForeground: '#06131B', destructive: '#FF647C', destructiveForeground: '#FFFFFF',
-    border: '#35445A', input: '#35445A',
+    border: '#1D4050',
+    input: '#1D4050',
   },
 
   // Border radius (in px). Sync from the sibling web artifact's --radius
   // CSS variable. This value applies to cards, buttons, inputs, and modals.
-  radius: 12,
+  radius: 16,
 };
 
 export default colors;
