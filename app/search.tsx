@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -119,7 +120,7 @@ const styles = StyleSheet.create({
   search: { marginHorizontal: 20, height: 47, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   input: { flex: 1, textAlign: 'right', fontFamily: 'Inter_400Regular', fontSize: 13 },
   resultCount: { marginHorizontal: 22, marginTop: 10, fontFamily: 'Inter_500Medium', fontSize: 10, textAlign: 'right' },
-  mediaRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, padding: 14, backgroundColor: '#12192B', gap: 10 },
+  mediaRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, padding: 14, backgroundColor: '#0C212B', gap: 10 },
   mediaRowInfo: { flex: 1, alignItems: 'flex-end', gap: 3 },
   mediaTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 14, textAlign: 'right' },
   mediaGenre: { fontFamily: 'Inter_400Regular', fontSize: 11, textAlign: 'right' },

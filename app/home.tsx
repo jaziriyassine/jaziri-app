@@ -1,24 +1,22 @@
+
 import React, { useEffect } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/BrandMark';
-import { ChannelCard } from '@/components/ChannelCard';
-import { SectionTitle } from '@/components/SectionTitle';
 
 import { useApp } from '@/context/AppContext';
 import { useLanguage } from '@/context/LanguageContext';
@@ -30,12 +28,14 @@ import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
 
 type IconName = React.ComponentProps<typeof Feather>['name'];
 
-const SECTIONS: { label: string; icon: IconName; route: string }[] = [
-  { label: 'القنوات المباشرة', icon: 'tv', route: '/channels' },
-  { label: 'الأفلام', icon: 'film', route: '/movies' },
-  { label: 'المسلسلات', icon: 'layers', route: '/series' },
-  { label: 'مباريات اليوم', icon: 'calendar', route: '/match-day' },
-];
+const MENU = [
+  { key: 'nav_live', icon: 'tv', route: '/channels' },
+  { key: 'nav_movies', icon: 'film', route: '/movies' },
+  { key: 'nav_series', icon: 'layers', route: '/series' },
+  { key: 'nav_match', icon: 'calendar', route: '/match-day' },
+  { key: 'nav_search', icon: 'search', route: '/search' },
+  { key: 'nav_settings', icon: 'settings', route: '/settings' },
+] as const;
 
 export default function HomeScreen() {
   const colors = useColors();
@@ -48,15 +48,14 @@ export default function HomeScreen() {
     session,
     booting,
     channels,
-    movies,
-    series,
     loading,
     lastError,
     refreshCatalog,
+    loadAll,
     signOut,
   } = useApp();
 
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { continueWatching } = useLibrary();
 
   useGlobalRemoteShortcuts();
@@ -124,182 +123,87 @@ export default function HomeScreen() {
     );
   }
 
-  const gutter = isTVLayout ? 40 : 16;
-  const pad = { paddingHorizontal: gutter };
+  const gutter = isTVLayout ? 48 : 16;
+  const rtl = language === 'ar';
+  const row = rtl ? 'row-reverse' : 'row';
+  const align = rtl ? 'right' : 'left';
+  const tileStyle = ({ focused, pressed }: any) => [
+    s.tile,
+    { backgroundColor: focused ? colors.primary : colors.card },
+    focused && s.lift,
+    pressed && { opacity: 0.8 },
+  ];
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
-      showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 32, gap: 22 }}
+      contentContainerStyle={{ padding: gutter, paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32, gap: 20 }}
     >
-      <View style={{ height: isTVLayout ? 330 : 270 + insets.top }}>
-        <Image source={require('../assets/images/hero.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" transition={300} />
-        <LinearGradient
-          colors={['rgba(5,12,24,0.78)', 'rgba(5,12,24,0.28)', colors.background]}
-          style={StyleSheet.absoluteFill}
-        />
-        <View style={[s.bar, pad, { paddingTop: insets.top + 12 }]}>
-          <BrandMark />
-          <View style={s.actions}>
-            <Tap icon="search" label="بحث" onPress={() => router.push('/search')} />
-            <Tap icon="settings" label="الإعدادات" onPress={() => router.push('/settings')} />
-            <Tap icon="log-out" label="تسجيل الخروج" onPress={() => void signOut()} />
-          </View>
-        </View>
-        <View style={[s.heroText, pad]}>
-          <Text style={[s.title, { color: colors.foreground, fontSize: isTVLayout ? 36 : 26 }]}>
-            {t('home_hero_title')}
-          </Text>
-          <Tap icon="play" label={t('home_start_watching')} text primary preferred onPress={openFirstChannel} />
-        </View>
-      </View>
+      <BrandMark />
 
-      <View style={[s.tiles, pad]}>
-        {SECTIONS.map((item) => (
+      <View style={[s.grid, { flexDirection: row }]}>
+        {MENU.map((item, index) => (
           <Pressable
             key={item.route}
             focusable
+            hasTVPreferredFocus={index === 0}
             accessibilityRole="button"
-            onPress={() => openNavigation(item.route)}
-            style={({ focused, pressed }: any) => [
-              s.tile,
-              { width: isTVLayout ? '23.5%' : '48%', backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border },
-              (focused || pressed) && s.lift,
-            ]}
+            onPress={() => (item.route === '/search' ? router.push(item.route) : openNavigation(item.route))}
+            style={(state) => [...tileStyle(state), { width: isTVLayout ? '31.5%' : '48%', height: isTVLayout ? 140 : 104 }]}
           >
-            <Feather name={item.icon} size={25} color={colors.primary} />
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text style={[s.tileText, { color: colors.foreground }]}>{item.label}</Text>
-              <Text style={[s.tileCount, { color: colors.mutedForeground }]}>
-                {item.route === '/channels'
-                  ? `${channels.length.toLocaleString()} قناة`
-                  : item.route === '/movies'
-                    ? `${movies.length.toLocaleString()} فيلم`
-                    : item.route === '/series'
-                      ? `${series.length.toLocaleString()} مسلسل`
-                      : 'تابع المباريات اليوم'}
-              </Text>
-            </View>
+            {({ focused }: any) => (
+              <>
+                <Feather name={item.icon} size={isTVLayout ? 40 : 28} color={focused ? colors.primaryForeground : colors.primary} />
+                <Text style={[s.label, { fontSize: isTVLayout ? 20 : 14, color: focused ? colors.primaryForeground : colors.foreground }]}>
+                  {t(item.key)}
+                </Text>
+              </>
+            )}
           </Pressable>
         ))}
       </View>
 
       {lastError ? (
-        <View style={pad}>
-          <Tap icon="refresh-cw" label={`${lastError} · إعادة المحاولة`} text onPress={() => void refreshCatalog()} />
-        </View>
+        <Pressable focusable onPress={() => void refreshCatalog()} style={tileStyle}>
+          {({ focused }: any) => (
+            <Text style={[s.label, { color: focused ? colors.primaryForeground : colors.foreground }]}>
+              {lastError} {t('home_retry_hint')}
+            </Text>
+          )}
+        </Pressable>
       ) : null}
 
       {continueWatching.length > 0 ? (
-        <View style={pad}>
-          <SectionTitle title="متابعة المشاهدة" />
-          <FlatList
-            data={continueWatching.slice(0, 8)}
-            horizontal
-            inverted
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(item) => item.key}
-            contentContainerStyle={s.rail}
-            renderItem={({ item, index }) => {
-              const progress = item.durationSeconds && item.durationSeconds > 0
-                ? Math.min(1, item.positionSeconds / item.durationSeconds)
-                : 0;
-              return (
-                <Pressable
-                  ref={continueFocus.setRef(index)}
-                  {...continueFocus.focusProps(index)}
-                  focusable
-                  onPress={() => resumeItem(item)}
-                  style={({ focused }: any) => [s.resume, { backgroundColor: colors.card, borderColor: focused ? colors.primary : 'transparent' }]}
-                >
-                  <View style={[s.poster, { backgroundColor: colors.muted }]}>
-                    {item.posterUrl ? (
-                      <Image source={{ uri: item.posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                    ) : null}
-                    <Feather name="play" size={26} color="#FFFFFF" />
-                  </View>
-                  <View style={{ height: 3, backgroundColor: colors.border }}>
-                    <View style={{ height: 3, width: `${progress * 100}%`, backgroundColor: colors.primary }} />
-                  </View>
-                  <Text numberOfLines={1} style={[s.resumeText, { color: colors.foreground }]}>{item.title}</Text>
-                </Pressable>
-              );
-            }}
-          />
-        </View>
-      ) : null}
-
-      {channels.length > 0 ? (
-        <View style={pad}>
-          <SectionTitle
-            title="القنوات المباشرة"
-            onPress={() => router.push('/channels')}
-          />
-          <FlatList
-            data={channels.slice(0, 12)}
-            horizontal
-            inverted
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={(item) => item.id}
-            contentContainerStyle={s.rail}
-            renderItem={({ item, index }) => (
-              <View style={{ width: 160 }}>
-                <ChannelCard
-                  channel={item}
-                  onPress={() => openChannel(item)}
-                  focusRef={channelFocus.setRef(index)}
-                  focusProps={channelFocus.focusProps(index)}
-                />
-              </View>
-            )}
-          />
-        </View>
+        <>
+          <Text style={[s.heading, { color: colors.foreground, textAlign: align }]}>{t('home_continue')}</Text>
+          <View style={[s.grid, { flexDirection: row, justifyContent: 'flex-start' }]}>
+            {continueWatching.slice(0, isTVLayout ? 4 : 2).map((item) => (
+              <Pressable
+                key={item.key}
+                focusable
+                onPress={() => resumeItem(item)}
+                style={(state) => [...tileStyle(state), { width: isTVLayout ? '23%' : '48%' }]}
+              >
+                {({ focused }: any) => (
+                  <Text numberOfLines={2} style={[s.label, { color: focused ? colors.primaryForeground : colors.foreground }]}>
+                    ▶ {item.title}
+                  </Text>
+                )}
+              </Pressable>
+            ))}
+          </View>
+        </>
       ) : null}
     </ScrollView>
-  );
-}
-
-function Tap({ icon, label, onPress, text, primary, preferred }: {
-  icon: IconName; label: string; onPress: () => void;
-  text?: boolean; primary?: boolean; preferred?: boolean;
-}) {
-  const colors = useColors();
-  return (
-    <Pressable
-      focusable
-      hasTVPreferredFocus={preferred}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ focused, pressed }: any) => [
-        s.tap,
-        { backgroundColor: primary ? colors.primary : 'rgba(21,20,22,0.75)', borderColor: focused ? colors.foreground : 'transparent' },
-        pressed && { opacity: 0.7 },
-      ]}
-    >
-      <Feather name={icon} size={18} color={primary ? colors.primaryForeground : colors.foreground} />
-      {text ? <Text style={[s.tapText, { color: primary ? colors.primaryForeground : colors.foreground }]}>{label}</Text> : null}
-    </Pressable>
   );
 }
 
 const s = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20 },
   muted: { fontFamily: 'Inter_400Regular', fontSize: 13 },
-  bar: { flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center' },
-  actions: { flexDirection: 'row-reverse', gap: 8 },
-  heroText: { flex: 1, justifyContent: 'flex-end', alignItems: 'flex-end', gap: 14, paddingBottom: 8 },
-  title: { fontFamily: 'Inter_700Bold', textAlign: 'right', maxWidth: 520 },
-  tap: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 42, minWidth: 42, paddingHorizontal: 12, borderRadius: 22, borderWidth: 2 },
-  tapText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flexShrink: 1 },
-  tiles: { flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  tile: { flexDirection: 'row-reverse', alignItems: 'center', gap: 12, padding: 18, borderRadius: 16, borderWidth: 1 },
-  tileText: { fontFamily: 'Inter_600SemiBold', fontSize: 14, flexShrink: 1, textAlign: 'right' },
-  tileCount: { fontFamily: 'Inter_400Regular', fontSize: 10, textAlign: 'right' },
-  lift: { transform: [{ scale: 1.03 }] },
-  rail: { gap: 12, paddingVertical: 6 },
-  resume: { width: 210, borderRadius: 12, borderWidth: 2, overflow: 'hidden' },
-  poster: { height: 116, alignItems: 'center', justifyContent: 'center' },
-  resumeText: { fontFamily: 'Inter_600SemiBold', fontSize: 13, textAlign: 'right', padding: 10 },
+  grid: { flexWrap: 'wrap', justifyContent: 'space-between', gap: 14 },
+  tile: { minHeight: 72, padding: 14, borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  lift: { transform: [{ scale: 1.05 }] },
+  label: { fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
+  heading: { fontFamily: 'Inter_700Bold', fontSize: 18 },
 });

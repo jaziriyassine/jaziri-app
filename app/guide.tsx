@@ -10,12 +10,12 @@ import React, {
 import {
   ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
   ViewToken,
 } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';

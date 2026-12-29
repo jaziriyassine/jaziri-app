@@ -2,12 +2,12 @@
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/context/AppContext';
 import { useLanguage } from '@/context/LanguageContext';
 import { useColors } from '@/hooks/useColors';
-import { useFocusHighlight } from '@/utils/tv/useFocusHighlight';
 
 import {
   DEFAULT_PLAYER_SETTINGS,
@@ -45,17 +44,13 @@ function SwitchRow({
   colors,
   onPress,
 }: SwitchRowProps) {
-  const { focused, onFocus, onBlur } = useFocusHighlight();
-
   return (
     <Pressable
       focusable
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       onPress={onPress}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      style={({ pressed }) => [
+      style={({ pressed, focused }) => [
         styles.settingRow,
         {
           backgroundColor: colors.card,
@@ -142,17 +137,13 @@ function OptionButton({
   colors,
   onPress,
 }: OptionProps) {
-  const { focused, onFocus, onBlur } = useFocusHighlight();
-
   return (
     <Pressable
       focusable
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      onFocus={onFocus}
-      onBlur={onBlur}
-      style={({ pressed }) => [
+      style={({ pressed, focused }) => [
         styles.option,
         {
           backgroundColor: selected ? colors.primary : colors.muted,
@@ -342,11 +333,11 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('settings')}
           onPress={() => router.back()}
-          style={({ pressed }) => [
+          style={({ pressed, focused }) => [
             styles.back,
             {
               backgroundColor: colors.card,
-              borderWidth: 0,
+              borderWidth: focused ? 2 : 0,
               borderColor: colors.accent,
             },
             pressed && styles.pressed,
@@ -695,11 +686,13 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             disabled={loading}
             onPress={() => void refreshCatalog()}
-            style={({ pressed }) => [
+            style={({ pressed, focused }) => [
               styles.link,
               {
                 backgroundColor: colors.muted,
-                borderColor: colors.border,
+                borderColor: focused
+                  ? colors.accent
+                  : colors.border,
                 flexDirection: rowDirection,
               },
               pressed && styles.pressed,
@@ -797,10 +790,12 @@ export default function SettingsScreen() {
         focusable
         accessibilityRole="button"
         onPress={confirmSignOut}
-        style={({ pressed }) => [
+        style={({ pressed, focused }) => [
           styles.logout,
           {
-            borderColor: colors.destructive,
+            borderColor: focused
+              ? colors.accent
+              : colors.destructive,
             flexDirection: rowDirection,
           },
           pressed && styles.pressed,
