@@ -116,6 +116,7 @@ export function VlcFallbackPlayer({
   const [paused, setPaused] = useState(false);
   const [isBuffering, setIsBuffering] = useState(true);
   const [showSpinner, setShowSpinner] = useState(true);
+  const hasEverStartedRef = useRef(false);
   const [bufferBoost, setBufferBoost] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(true);
 
@@ -171,15 +172,12 @@ export function VlcFallbackPlayer({
 
   // لا نُظهر دائرة التحميل للتوقفات القصيرة أثناء التشغيل.
   useEffect(() => {
-    if (!isBuffering) {
+    if (!isBuffering || hasEverStartedRef.current) {
       setShowSpinner(false);
       return undefined;
     }
 
-    const timer = setTimeout(
-      () => setShowSpinner(true),
-      hasStartedRef.current ? 1500 : 0,
-    );
+    const timer = setTimeout(() => setShowSpinner(true), 0);
     return () => clearTimeout(timer);
   }, [isBuffering]);
 
@@ -258,6 +256,7 @@ export function VlcFallbackPlayer({
 
       reconnectingRef.current = true;
       hasStartedRef.current = false;
+      setShowSpinner(!hasEverStartedRef.current);
 
       if (!isLive && currentTimeRef.current > 0) {
         resumeTargetRef.current = currentTimeRef.current;
@@ -306,14 +305,14 @@ export function VlcFallbackPlayer({
           setActiveSource(nextSource.trim());
         }
 
-        // تجهيز دورة مراقبة جديدة قبل إعادة إنشاء مشغل VLC.
+        // تحديث مصدر VLC مع إبقاء عنصر الفيديو الأصلي مثبتاً لتجنب الشاشة السوداء.
         hasStartedRef.current = false;
         reconnectingRef.current = false;
         lastProgressAtRef.current = Date.now();
         lastObservedTimeRef.current = null;
         resumeAppliedRef.current = false;
 
-        // بعد كل انقطاع نكبّر المخزن قليلاً (بحد أقصى 6 ثوانٍ إضافية).
+        // بعد كل انقطاع نرفع التخزين المؤقت تدريجياً حتى 6 ثوانٍ إضافية.
         setBufferBoost((value) => Math.min(value + 3000, 6000));
         setStreamKey((value) => value + 1);
       }, delay);
@@ -396,6 +395,8 @@ export function VlcFallbackPlayer({
     retryCountRef.current = 0;
     reconnectingRef.current = true;
     hasStartedRef.current = false;
+    hasEverStartedRef.current = false;
+    setShowSpinner(true);
 
     lastProgressAtRef.current = Date.now();
     lastObservedTimeRef.current = null;
@@ -600,6 +601,8 @@ export function VlcFallbackPlayer({
     retryCountRef.current = 0;
     reconnectingRef.current = false;
     hasStartedRef.current = false;
+    hasEverStartedRef.current = false;
+    setShowSpinner(true);
 
     lastProgressAtRef.current = Date.now();
     lastObservedTimeRef.current = null;
@@ -668,21 +671,21 @@ export function VlcFallbackPlayer({
 
   // إعداد Buffer مختلف للبث المباشر والمحتوى المسجل.
   const vlcSource = useMemo(() => {
-    const liveCache = 6000 + bufferBoost;
+    const liveCache = 9000 + bufferBoost;
     const options = isLive
       ? [
           `--network-caching=${liveCache}`,
           `--live-caching=${liveCache}`,
           `--file-caching=${liveCache}`,
           '--http-reconnect',
+          '--http-continuous',
           '--avcodec-hw=any',
-          '--drop-late-frames',
-          '--skip-frames',
         ]
       : [
           `--network-caching=${8000 + bufferBoost}`,
           `--file-caching=${8000 + bufferBoost}`,
           '--http-reconnect',
+          '--http-continuous',
           '--avcodec-hw=any',
         ];
 
@@ -703,7 +706,7 @@ export function VlcFallbackPlayer({
       initType: 2 as const,
       initOptions: options,
     };
-  }, [activeSource, bufferBoost, headers, isLive]);
+  }, [activeSource, bufferBoost, headers, isLive, streamKey]);
 
   const progress =
     duration > 0
@@ -718,7 +721,6 @@ export function VlcFallbackPlayer({
       ]}
     >
       <VLCPlayer
-        key={streamKey}
         style={StyleSheet.absoluteFill}
         source={vlcSource}
         autoplay
@@ -772,6 +774,8 @@ export function VlcFallbackPlayer({
               lastProgressAtRef.current = Date.now();
 
               hasStartedRef.current = true;
+              hasEverStartedRef.current = true;
+              setShowSpinner(false);
               reconnectingRef.current = false;
 
               if (stableSinceRef.current === 0) {
@@ -789,6 +793,8 @@ export function VlcFallbackPlayer({
         }}
         onPlaying={() => {
           hasStartedRef.current = true;
+          hasEverStartedRef.current = true;
+          setShowSpinner(false);
           reconnectingRef.current = false;
 
           lastProgressAtRef.current = Date.now();

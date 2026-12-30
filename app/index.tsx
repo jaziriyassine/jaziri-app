@@ -25,10 +25,16 @@ export default function EntryScreen() {
   );
 
   useEffect(() => {
-    const subscription = introPlayer.addListener('playToEnd', () => {
+    const endSubscription = introPlayer.addListener('playToEnd', () => {
       setIntroFinished(true);
     });
-    return () => subscription.remove();
+    const statusSubscription = introPlayer.addListener('statusChange', ({ status }) => {
+      if (status === 'error') setIntroFinished(true);
+    });
+    return () => {
+      endSubscription.remove();
+      statusSubscription.remove();
+    };
   }, [introPlayer]);
 
   const skipIntro = () => {
