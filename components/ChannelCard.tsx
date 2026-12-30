@@ -102,7 +102,6 @@ export function ChannelCard({
             style={styles.image}
             contentFit="contain"
             cachePolicy="memory-disk"
-            cachePolicy="memory-disk"
             transition={150}
           />
         ) : (

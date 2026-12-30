@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, Text, TextInput, View } from 'react-native';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -13,14 +14,35 @@ import { useColors } from '@/hooks/useColors';
 
 export default function EntryScreen() {
   const colors = useColors();
+  const [introFinished, setIntroFinished] = useState(false);
+  const introPlayer = useVideoPlayer(
+    require('../assets/videos/JAZIRI_IPTV_intro.mp4'),
+    (player) => {
+      player.loop = false;
+      player.muted = true;
+      player.play();
+    },
+  );
+
+  useEffect(() => {
+    const subscription = introPlayer.addListener('playToEnd', () => {
+      setIntroFinished(true);
+    });
+    return () => subscription.remove();
+  }, [introPlayer]);
+
+  const skipIntro = () => {
+    introPlayer.pause();
+    setIntroFinished(true);
+  };
   const insets = useSafeAreaInsets();
   const { session, booting, activating, activate, demoMode } = useApp();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!booting && session) router.replace('/home');
-  }, [booting, session]);
+    if (introFinished && !booting && session) router.replace('/home');
+  }, [introFinished, booting, session]);
 
   const submit = async () => {
     Keyboard.dismiss();
@@ -30,6 +52,32 @@ export default function EntryScreen() {
     else setError(result.message ?? 'تعذر تفعيل الاشتراك.');
   };
 
+
+  if (!introFinished) {
+    return (
+      <View style={styles.introRoot}>
+        <VideoView
+          player={introPlayer}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+          allowsFullscreen={false}
+          allowsPictureInPicture={false}
+        />
+        <View style={styles.introControls}>
+          <Pressable
+            onPress={skipIntro}
+            focusable
+            accessibilityRole="button"
+            accessibilityLabel="تخطي المقدمة"
+            style={({ pressed }) => [styles.skipButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.skipText}>تخطي  »</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
 
   if (booting) return <View style={[styles.loading, { backgroundColor: colors.background }]}><ActivityIndicator color={colors.primary} size="large" /></View>;
 
@@ -81,6 +129,10 @@ export default function EntryScreen() {
 }
 
 const styles = StyleSheet.create({
+  introRoot: { flex: 1, backgroundColor: '#020817' },
+  introControls: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', alignItems: 'flex-end', padding: 24 },
+  skipButton: { minWidth: 104, paddingHorizontal: 20, paddingVertical: 11, borderRadius: 24, borderWidth: 1.5, borderColor: '#28B8FF', backgroundColor: 'rgba(2, 12, 32, 0.78)', alignItems: 'center' },
+  skipText: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 14 },
   root: { flex: 1, overflow: 'hidden' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   backdrop: { ...StyleSheet.absoluteFillObject, opacity: 0.72 },
