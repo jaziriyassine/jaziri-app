@@ -1,63 +1,50 @@
-import React, { useEffect, useMemo } from 'react';
-import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import { FocusPressable as Pressable } from '@/components/FocusPressable';
-import { Image } from 'expo-image';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/BrandMark';
-import { ChannelCard } from '@/components/ChannelCard';
-import { MediaCard } from '@/components/MediaCard';
 import { useApp } from '@/context/AppContext';
-import { useLanguage, type TranslationKey } from '@/context/LanguageContext';
+import { useLanguage } from '@/context/LanguageContext';
 import { useLibrary } from '@/context/LibraryContext';
-import { useColors } from '@/hooks/useColors';
 import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
-import type { Movie, Series } from '@/data/catalog';
 
-type MenuItem = {
-  key: TranslationKey;
-  label: string;
-  icon: React.ComponentProps<typeof Feather>['name'];
-  route: string;
-};
+type Icon = React.ComponentProps<typeof Feather>['name'];
+type Panel = 'favorites' | 'history' | null;
+const RED = '#FF2D3D';
 
-const MENU: MenuItem[] = [
-  { key: 'nav_live', label: 'البث المباشر', icon: 'tv', route: '/channels' },
-  { key: 'nav_movies', label: 'الأفلام', icon: 'film', route: '/movies' },
-  { key: 'nav_series', label: 'المسلسلات', icon: 'layers', route: '/series' },
-  { key: 'nav_match', label: 'مباريات اليوم', icon: 'calendar', route: '/match-day' },
-  { key: 'nav_search', label: 'بحث', icon: 'search', route: '/search' },
-];
+function Focusable({ style, onPress, children, label, preferred }: {
+  style: object | object[]; onPress: () => void; children: React.ReactNode; label: string; preferred?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <Pressable
+      focusable
+      hasTVPreferredFocus={preferred}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onPress={onPress}
+      style={({ pressed }) => [style, focused && styles.focused, pressed && styles.pressed]}
+    >
+      {children}
+    </Pressable>
+  );
+}
 
 export default function HomeScreen() {
-  const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const isTV = width >= 900;
-  const { t, language } = useLanguage();
-  const rtl = language === 'ar';
-  const {
-    session,
-    booting,
-    channels,
-    movies,
-    series,
-    loading,
-    loadingMore,
-    lastError,
-    refreshCatalog,
-  } = useApp();
-  const { continueWatching } = useLibrary();
+  const { width, height } = useWindowDimensions();
+  const { language } = useLanguage();
+  const ar = language === 'ar';
+  const row = ar ? 'row-reverse' : 'row';
+  const { session, booting, channels, movies, series, loading, loadingMore, lastError, refreshCatalog } = useApp();
+  const { continueWatching, favorites } = useLibrary();
+  const [panel, setPanel] = useState<Panel>(null);
+  const [now, setNow] = useState(() => new Date());
 
   useGlobalRemoteShortcuts();
 
@@ -65,193 +52,164 @@ export default function HomeScreen() {
     if (!booting && !session) router.replace('/');
   }, [booting, session]);
 
-  const featured = useMemo(() => movies[0] ?? series[0], [movies, series]);
-  const horizontalPadding = isTV ? 54 : 18;
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
 
-  const openMovie = (item: Movie) => router.push({ pathname: '/movie/[id]', params: { id: item.id } });
-  const openSeries = (item: Series) => router.push({ pathname: '/series/[id]', params: { id: item.id } });
-  const openChannel = (item: (typeof channels)[number]) => router.push({
-    pathname: '/player',
-    params: { title: item.name, url: item.streamUrl, kind: 'live', channelId: item.id },
-  });
-  const resumeItem = (item: (typeof continueWatching)[number]) => router.push({
-    pathname: '/player',
-    params: {
-      title: item.kind === 'episode' ? `${item.seriesTitle ?? ''} - ${item.title}` : item.title,
-      url: item.videoUrl,
-      kind: item.kind === 'episode' ? 'episode' : 'movie',
-      resumeSeconds: String(Math.max(0, Math.floor(item.positionSeconds))),
-      continueKey: item.key,
-    },
-  });
-
-  if (booting || (loading && channels.length === 0 && movies.length === 0 && series.length === 0)) {
+  if (booting || (loading && !channels.length && !movies.length && !series.length)) {
     return (
-      <View style={[styles.loading, { backgroundColor: colors.background }]}>
+      <View style={styles.loading}>
         <BrandMark large />
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={[styles.muted, { color: colors.mutedForeground }]}>{t('home_preparing')}</Text>
+        <ActivityIndicator size="large" color={RED} />
       </View>
     );
   }
 
-  const sectionTitle = (title: string, action?: () => void, actionLabel = 'عرض الكل') => (
-    <View style={[styles.sectionHeader, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-      <Text style={[styles.sectionTitle, { color: colors.foreground, textAlign: rtl ? 'right' : 'left' }]}>{title}</Text>
-      {action ? (
-        <Pressable focusable onPress={action} style={styles.seeAll}>
-          <Text style={[styles.seeAllText, { color: colors.primary }]}>{actionLabel}</Text>
-          <Feather name={rtl ? 'chevron-left' : 'chevron-right'} size={16} color={colors.primary} />
-        </Pressable>
-      ) : null}
-    </View>
-  );
+  const L = (a: string, e: string) => (ar ? a : e);
+  const locale = ar ? 'ar-TN' : 'en-US';
+  const s = Math.min(1.25, Math.max(0.6, Math.min(width / 960, height / 540)));
+  const toggle = (p: Panel) => setPanel((current) => (current === p ? null : p));
+  const expiry = session?.expiryDate ? new Date(session.expiryDate) : null;
+  const days = expiry ? Math.max(0, Math.ceil((expiry.getTime() - now.getTime()) / 86400000)) : null;
+
+  const tiles: { label: string; icon: Icon; colors: [string, string]; tint: string; go: () => void }[] = [
+    { label: L('البث المباشر', 'Live TV'), icon: 'tv', colors: ['#B0121F', '#4A070F'], tint: '#FFFFFF', go: () => router.push('/channels') },
+    { label: L('الأفلام', 'Movies'), icon: 'film', colors: ['#47218A', '#20103F'], tint: '#D9A8FF', go: () => router.push('/movies') },
+    { label: L('المسلسلات', 'Series'), icon: 'layers', colors: ['#103A80', '#0A1D42'], tint: '#8FD0FF', go: () => router.push('/series') },
+    { label: L('مباريات اليوم', 'Match Day'), icon: 'calendar', colors: ['#87490B', '#3A1F05'], tint: '#FFB861', go: () => router.push('/match-day') },
+    { label: L('المفضلة', 'Favorites'), icon: 'star', colors: ['#7A134A', '#350820'], tint: '#FF8CC6', go: () => toggle('favorites') },
+  ];
+
+  const tools: { label: string; icon: Icon; go: () => void }[] = [
+    { label: L('تحديث القائمة', 'Reload Playlist'), icon: 'refresh-cw', go: () => void refreshCatalog() },
+    { label: L('دليل البرامج', 'EPG'), icon: 'calendar', go: () => router.push('/guide') },
+    { label: L('سجل المشاهدة', 'History'), icon: 'clock', go: () => toggle('history') },
+    { label: L('البحث', 'Search'), icon: 'search', go: () => router.push('/search') },
+    { label: L('الإعدادات', 'Settings'), icon: 'sliders', go: () => router.push('/settings') },
+  ];
+
+  const openFavorite = (item: (typeof favorites)[number]) => {
+    if (item.kind === 'movie') return router.push({ pathname: '/movie/[id]', params: { id: item.id } });
+    if (item.kind === 'series') return router.push({ pathname: '/series/[id]', params: { id: item.id } });
+    const channel = channels.find((c) => c.id === item.id);
+    if (!channel) return router.push('/channels');
+    router.push({ pathname: '/player', params: { title: channel.name, url: channel.streamUrl, kind: 'live', channelId: channel.id } });
+  };
+
+  const entries = panel === 'favorites'
+    ? favorites.map((item) => ({ key: `${item.kind}:${item.id}`, title: item.title, go: () => openFavorite(item) }))
+    : continueWatching.slice(0, 20).map((item) => ({
+        key: item.key,
+        title: item.kind === 'episode' ? `${item.seriesTitle ?? ''} - ${item.title}` : item.title,
+        go: () => router.push({
+          pathname: '/player',
+          params: {
+            title: item.kind === 'episode' ? `${item.seriesTitle ?? ''} - ${item.title}` : item.title,
+            url: item.videoUrl,
+            kind: item.kind === 'episode' ? 'episode' : 'movie',
+            resumeSeconds: String(Math.max(0, Math.floor(item.positionSeconds))),
+            continueKey: item.key,
+          },
+        }),
+      }));
 
   return (
-    <ScrollView
-      style={[styles.root, { backgroundColor: colors.background }]}
-      contentContainerStyle={{ paddingBottom: insets.bottom + 36 }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={[styles.topBar, { paddingHorizontal: horizontalPadding, paddingTop: insets.top + 16, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-        <BrandMark />
-        <View style={[styles.topActions, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-          <Pressable focusable accessibilityRole="button" accessibilityLabel="بحث" onPress={() => router.push('/search')} style={[styles.roundAction, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Feather name="search" size={18} color={colors.foreground} />
-          </Pressable>
-          <Pressable focusable accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={() => router.push('/settings')} style={[styles.roundAction, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Feather name="settings" size={18} color={colors.foreground} />
-          </Pressable>
-        </View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.navStrip, { paddingHorizontal: horizontalPadding, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-        {MENU.map((item, index) => (
-          <Pressable key={item.route} focusable hasTVPreferredFocus={index === 0} onPress={() => router.push(item.route as never)} style={({ focused, pressed }: any) => [styles.navItem, { backgroundColor: focused ? colors.primary : colors.card, borderColor: focused ? colors.primary : colors.border }, pressed && styles.pressed]}>
-            {({ focused }: any) => <>
-              <Feather name={item.icon} size={17} color={focused ? colors.primaryForeground : colors.primary} />
-              <Text style={[styles.navText, { color: focused ? colors.primaryForeground : colors.foreground }]}>{t(item.key) || item.label}</Text>
-            </>}
-          </Pressable>
-        ))}
-      </ScrollView>
-
-      <View style={[styles.hero, { marginHorizontal: horizontalPadding, height: isTV ? 340 : 250 }]}>
-        <Image source={require('../assets/images/hero.jpg')} style={StyleSheet.absoluteFill} contentFit="cover" transition={250} />
-        <LinearGradient colors={['rgba(3,9,20,0.08)', 'rgba(3,9,20,0.55)', 'rgba(3,9,20,0.96)']} locations={[0, 0.45, 1]} style={StyleSheet.absoluteFill} />
-        <View style={[styles.heroContent, { alignItems: rtl ? 'flex-end' : 'flex-start' }]}>
-          <View style={styles.livePill}><View style={styles.liveDot} /><Text style={styles.livePillText}>JAZIRI ORIGINAL EXPERIENCE</Text></View>
-          <Text style={[styles.heroTitle, { fontSize: isTV ? 34 : 26, textAlign: rtl ? 'right' : 'left' }]}>عالمك الترفيهي،{ '\n' }في مكان واحد</Text>
-          <Text style={[styles.heroSubtitle, { textAlign: rtl ? 'right' : 'left' }]}>قنوات مباشرة وأفلام ومسلسلات — تجربة مشاهدة أسهل وأسرع.</Text>
-          <View style={[styles.heroButtons, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            <Pressable focusable onPress={() => router.push('/channels')} style={({ focused, pressed }: any) => [styles.primaryButton, { backgroundColor: focused ? '#FFFFFF' : colors.primary }, pressed && styles.pressed]}>
-              {({ focused }: any) => <><Feather name="play" size={17} color={focused ? '#06131C' : colors.primaryForeground} /><Text style={[styles.primaryButtonText, { color: focused ? '#06131C' : colors.primaryForeground }]}>ابدأ المشاهدة</Text></>}
-            </Pressable>
-            <Pressable focusable onPress={() => router.push('/movies')} style={({ focused, pressed }: any) => [styles.secondaryButton, { borderColor: focused ? colors.primary : 'rgba(255,255,255,0.5)' }, pressed && styles.pressed]}>
-              <Text style={styles.secondaryButtonText}>استكشف المكتبة</Text>
-            </Pressable>
+    <LinearGradient colors={['#2A0F2B', '#0D1130', '#080B1C']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.root}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, { paddingHorizontal: 48 * s + insets.left, paddingTop: 28 * s + insets.top, paddingBottom: 20 * s + insets.bottom, gap: 22 * s }]}
+      >
+        <View style={[styles.between, { flexDirection: row }]}>
+          <BrandMark />
+          <View style={[styles.inline, { flexDirection: row }]}>
+            <Text style={[styles.clock, { fontSize: 24 * s }]}>{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</Text>
+            <View style={styles.divider} />
+            <Text style={[styles.dim, { fontSize: 15 * s }]}>{now.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
+          </View>
+          <View style={[styles.inline, { flexDirection: row }]}>
+            {([['search', L('بحث', 'Search'), '/search'], ['settings', L('الإعدادات', 'Settings'), '/settings']] as const).map(([icon, label, route]) => (
+              <Focusable key={icon} label={label} onPress={() => router.push(route)} style={[styles.round, { width: 46 * s, height: 46 * s }]}>
+                <Feather name={icon} size={20 * s} color="#FFF" />
+              </Focusable>
+            ))}
           </View>
         </View>
-      </View>
 
-      {lastError ? (
-        <Pressable focusable onPress={() => void refreshCatalog()} style={[styles.errorBar, { marginHorizontal: horizontalPadding, borderColor: colors.destructive, backgroundColor: colors.card }]}>
-          <Feather name="refresh-cw" size={16} color={colors.destructive} />
-          <Text style={[styles.errorText, { color: colors.foreground }]}>{lastError} — اضغط لإعادة المحاولة</Text>
-        </Pressable>
-      ) : null}
+        <View style={[styles.grid, { flexDirection: row, gap: 16 * s }]}>
+          {tiles.map((tile, index) => (
+            <Focusable key={tile.icon} label={tile.label} preferred={index === 0} onPress={tile.go} style={[styles.tile, { height: 225 * s }]}>
+              <LinearGradient colors={tile.colors} style={[styles.tileFill, { gap: 22 * s }]}>
+                <Feather name={tile.icon} size={64 * s} color={tile.tint} />
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tileText, { fontSize: 22 * s }]}>{tile.label}</Text>
+                <View style={styles.wave} />
+              </LinearGradient>
+            </Focusable>
+          ))}
+        </View>
 
-      {continueWatching.length > 0 ? (
-        <View style={styles.section}>
-          {sectionTitle('واصل المشاهدة')}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.mediaRow, { paddingHorizontal: horizontalPadding, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            {continueWatching.slice(0, 12).map((item) => (
-              <Pressable key={item.key} focusable onPress={() => resumeItem(item)} style={[styles.continueCard, { width: isTV ? 300 : 235, backgroundColor: colors.card, borderColor: colors.border, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-                <View style={[styles.continueThumb, { backgroundColor: colors.secondary }]}><Feather name="play-circle" size={30} color={colors.primary} /></View>
-                <View style={styles.continueMeta}><Text numberOfLines={2} style={[styles.continueTitle, { color: colors.foreground }]}>{item.title}</Text><Text style={[styles.continueSub, { color: colors.mutedForeground }]}>متابعة المشاهدة</Text></View>
-              </Pressable>
-            ))}
+        <View style={[styles.grid, { flexDirection: row, gap: 14 * s }]}>
+          {tools.map((tool) => (
+            <Focusable key={tool.icon} label={tool.label} onPress={tool.go} style={[styles.tool, { height: 56 * s, flexDirection: row }]}>
+              <Feather name={tool.icon} size={19 * s} color="#FFF" />
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.toolText, { fontSize: 14 * s }]}>{tool.label}</Text>
+            </Focusable>
+          ))}
+        </View>
+
+        {panel ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.inline, { flexDirection: row }]}>
+            {entries.length ? entries.map((entry) => (
+              <Focusable key={entry.key} label={entry.title} onPress={entry.go} style={styles.entry}>
+                <Text numberOfLines={2} style={styles.toolText}>{entry.title}</Text>
+              </Focusable>
+            )) : <Text style={styles.dim}>{panel === 'favorites' ? L('لا توجد عناصر في المفضلة بعد.', 'No favorites yet.') : L('لا يوجد سجل مشاهدة بعد.', 'No history yet.')}</Text>}
           </ScrollView>
-        </View>
-      ) : null}
+        ) : null}
 
-      {channels.length > 0 ? (
-        <View style={styles.section}>
-          {sectionTitle('القنوات المباشرة', () => router.push('/channels'))}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.channelRow, { paddingHorizontal: horizontalPadding, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            {channels.slice(0, isTV ? 12 : 8).map((channel) => <ChannelCard key={channel.id} channel={channel} variant="grid" onPress={() => openChannel(channel)} />)}
-          </ScrollView>
-        </View>
-      ) : null}
+        {lastError ? (
+          <Focusable label={lastError} onPress={() => void refreshCatalog()} style={styles.entry}>
+            <Text style={styles.toolText}>{lastError} — {L('اضغط لإعادة المحاولة', 'Press to retry')}</Text>
+          </Focusable>
+        ) : null}
 
-      {movies.length > 0 ? (
-        <View style={styles.section}>
-          {sectionTitle('أحدث الأفلام', () => router.push('/movies'))}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.mediaRow, { paddingHorizontal: horizontalPadding, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            {movies.slice(0, isTV ? 14 : 10).map((item) => <MediaCard key={item.id} item={item} kind="movie" onPress={() => openMovie(item)} />)}
-          </ScrollView>
+        <View style={[styles.footer, { flexDirection: row }]}>
+          <View style={[styles.license, { flexDirection: row }]}>
+            <Feather name="check-circle" size={16} color="#2ED47A" />
+            <Text style={styles.dim}>{L('الاشتراك:', 'License:')} <Text style={styles.active}>{L('مفعل', 'Active')}</Text></Text>
+          </View>
+          {expiry && Number.isFinite(days) ? (
+            <Text style={styles.dim}>{L('ينتهي:', 'Expires:')} <Text style={styles.toolText}>{expiry.toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric' })} ({days} {L('يوم', 'days')})</Text></Text>
+          ) : null}
+          {loadingMore ? <ActivityIndicator size="small" color={RED} /> : null}
         </View>
-      ) : null}
-
-      {series.length > 0 ? (
-        <View style={styles.section}>
-          {sectionTitle('مسلسلات تستحق المشاهدة', () => router.push('/series'))}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.mediaRow, { paddingHorizontal: horizontalPadding, flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-            {series.slice(0, isTV ? 14 : 10).map((item) => <MediaCard key={item.id} item={item} kind="series" onPress={() => openSeries(item)} />)}
-          </ScrollView>
-        </View>
-      ) : null}
-
-      {loadingMore ? <View style={[styles.syncRow, { paddingHorizontal: horizontalPadding }]}><ActivityIndicator size="small" color={colors.primary} /><Text style={[styles.muted, { color: colors.mutedForeground }]}>جارٍ تحديث {loadingMore === 'channels' ? 'القنوات' : loadingMore === 'movies' ? 'الأفلام' : 'المسلسلات'}…</Text></View> : null}
-
-      {!featured && !channels.length ? (
-        <View style={[styles.emptyState, { marginHorizontal: horizontalPadding, backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="tv" size={28} color={colors.primary} />
-          <Text style={[styles.sectionTitle, { color: colors.foreground }]}>مرحباً بك في JAZIRI IPTV</Text>
-          <Text style={[styles.muted, { color: colors.mutedForeground }]}>سيظهر المحتوى هنا بعد تحميل المكتبة.</Text>
-        </View>
-      ) : null}
-    </ScrollView>
+      </ScrollView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18 },
-  muted: { fontFamily: 'Inter_400Regular', fontSize: 12 },
-  topBar: { minHeight: 54, alignItems: 'center', justifyContent: 'space-between' },
-  topActions: { gap: 9 },
-  roundAction: { width: 40, height: 40, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  navStrip: { gap: 9, paddingTop: 16, paddingBottom: 18 },
-  navItem: { minHeight: 42, paddingHorizontal: 15, borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  navText: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  hero: { overflow: 'hidden', borderRadius: 23, backgroundColor: '#071522' },
-  heroContent: { flex: 1, justifyContent: 'flex-end', padding: 22, gap: 10 },
-  livePill: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, backgroundColor: 'rgba(3,13,27,0.72)' },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#36E0A0' },
-  livePillText: { color: '#D9F4FF', fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.1 },
-  heroTitle: { color: '#FFFFFF', fontFamily: 'Inter_700Bold', lineHeight: 1.25 },
-  heroSubtitle: { maxWidth: 470, color: 'rgba(255,255,255,0.78)', fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 19 },
-  heroButtons: { gap: 9, marginTop: 5 },
-  primaryButton: { minHeight: 43, paddingHorizontal: 16, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  primaryButtonText: { fontFamily: 'Inter_700Bold', fontSize: 12 },
-  secondaryButton: { minHeight: 43, paddingHorizontal: 15, borderRadius: 12, borderWidth: 1, backgroundColor: 'rgba(5,13,25,0.45)', alignItems: 'center', justifyContent: 'center' },
-  secondaryButtonText: { color: '#FFFFFF', fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  section: { marginTop: 26, gap: 14 },
-  sectionHeader: { paddingHorizontal: 18, alignItems: 'center', justifyContent: 'space-between' },
-  sectionTitle: { fontFamily: 'Inter_700Bold', fontSize: 18 },
-  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  seeAllText: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
-  mediaRow: { gap: 15, paddingVertical: 5 },
-  channelRow: { gap: 12, paddingVertical: 5 },
-  continueCard: { minHeight: 82, borderWidth: 1, borderRadius: 15, padding: 9, alignItems: 'center', gap: 11 },
-  continueThumb: { width: 62, height: 62, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  continueMeta: { flex: 1, gap: 5 },
-  continueTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  continueSub: { fontFamily: 'Inter_400Regular', fontSize: 10 },
-  errorBar: { marginTop: 16, borderWidth: 1, borderRadius: 12, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  errorText: { flex: 1, fontFamily: 'Inter_500Medium', fontSize: 11 },
-  syncRow: { marginTop: 20, flexDirection: 'row', alignItems: 'center', gap: 9 },
-  emptyState: { marginTop: 22, borderWidth: 1, borderRadius: 18, padding: 24, alignItems: 'center', gap: 10 },
-  pressed: { opacity: 0.82, transform: [{ scale: 0.98 }] },
+  content: { flexGrow: 1, justifyContent: 'center' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, backgroundColor: '#080B1C' },
+  between: { alignItems: 'center', justifyContent: 'space-between' },
+  inline: { alignItems: 'center', gap: 12 },
+  clock: { color: '#FFF', fontFamily: 'Inter_700Bold' },
+  dim: { color: '#AEB4C8', fontFamily: 'Inter_400Regular', fontSize: 14 },
+  divider: { width: 1, height: 24, backgroundColor: '#3A405C' },
+  round: { borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1C2142', borderWidth: 2, borderColor: 'transparent' },
+  grid: { alignItems: 'stretch' },
+  tile: { flex: 1, borderRadius: 18, borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
+  tileFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tileText: { color: '#FFF', fontFamily: 'Inter_700Bold' },
+  wave: { position: 'absolute', bottom: -38, left: -30, right: -30, height: 76, borderRadius: 120, borderTopWidth: 2, borderColor: 'rgba(255,255,255,0.18)', transform: [{ rotate: '-7deg' }] },
+  tool: { flex: 1, borderRadius: 12, borderWidth: 2, borderColor: '#2A3052', backgroundColor: '#14193A', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 6 },
+  toolText: { color: '#FFF', fontFamily: 'Inter_600SemiBold', fontSize: 13, flexShrink: 1 },
+  entry: { minHeight: 52, maxWidth: 240, padding: 12, borderRadius: 12, borderWidth: 2, borderColor: '#2A3052', backgroundColor: '#14193A', justifyContent: 'center' },
+  footer: { alignItems: 'center', gap: 18, borderTopWidth: 1, borderTopColor: '#2A3052', paddingTop: 14 },
+  license: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: '#1F7A4A' },
+  active: { color: '#2ED47A', fontFamily: 'Inter_700Bold' },
+  focused: { borderColor: RED, transform: [{ scale: 1.04 }], shadowColor: RED, shadowOpacity: 0.9, shadowRadius: 14, elevation: 10 },
+  pressed: { opacity: 0.82 },
 });
+

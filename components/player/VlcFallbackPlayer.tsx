@@ -680,7 +680,6 @@ export function VlcFallbackPlayer({
           `--live-caching=${liveCache}`,
           `--file-caching=${liveCache}`,
           '--http-reconnect',
-          '--http-continuous',
           '--network-reconnect',
           '--avcodec-hw=any',
         ]

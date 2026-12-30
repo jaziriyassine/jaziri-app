@@ -37,10 +37,9 @@ function isHlsSource(source: string) {
   return /\.m3u8(?:$|[?#])/i.test(source);
 }
 
+// خوادم IPTV كثيرًا ما ترفض User-Agent المتصفح أو Referer غير معروف.
 const STREAM_REQUEST_HEADERS: Record<string, string> = {
-  'User-Agent':
-    'Mozilla/5.0 (Linux; Android 12; StreamBox IPTV) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0 Mobile Safari/537.36',
-  Referer: 'https://streambox.app/',
+  'User-Agent': 'VLC/3.0.20 LibVLC/3.0.20',
 };
 
 function toVideoSource(url: string): VideoSource | null {
