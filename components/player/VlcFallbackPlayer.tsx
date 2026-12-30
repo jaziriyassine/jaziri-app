@@ -286,24 +286,25 @@ export function VlcFallbackPlayer({
           return;
         }
 
-        let nextSource: string | null | undefined;
-
-        if (refreshCallbackRef.current) {
+        // روابط القنوات المباشرة بصيغة TS ثابتة طوال جلسة المشاهدة.
+        // لا نطلب رابطاً بديلاً ولا نبدّل المصدر عند انقطاع مؤقت؛
+        // نعيد فتح نفس URI فقط. الأفلام والحلقات يمكنها تجديد المصدر عند الحاجة.
+        if (!isLive && refreshCallbackRef.current) {
           try {
-            nextSource = await refreshCallbackRef.current();
+            const nextSource = await refreshCallbackRef.current();
+            if (
+              mountedRef.current &&
+              typeof nextSource === 'string' &&
+              nextSource.trim()
+            ) {
+              setActiveSource(nextSource.trim());
+            }
           } catch {
-            nextSource = null;
+            // استمر باستخدام آخر مصدر صالح.
           }
         }
 
         if (!mountedRef.current) return;
-
-        if (
-          typeof nextSource === 'string' &&
-          nextSource.trim()
-        ) {
-          setActiveSource(nextSource.trim());
-        }
 
         // تحديث مصدر VLC مع إبقاء عنصر الفيديو الأصلي مثبتاً لتجنب الشاشة السوداء.
         hasStartedRef.current = false;
@@ -413,7 +414,7 @@ export function VlcFallbackPlayer({
     setIsBuffering(true);
     setConnectionMessage('جارٍ إعادة الاتصال...');
 
-    if (refreshCallbackRef.current) {
+    if (!isLive && refreshCallbackRef.current) {
       try {
         const nextSource = await refreshCallbackRef.current();
 
@@ -671,7 +672,8 @@ export function VlcFallbackPlayer({
 
   // إعداد Buffer مختلف للبث المباشر والمحتوى المسجل.
   const vlcSource = useMemo(() => {
-    const liveCache = 9000 + bufferBoost;
+    // Cache معتدل لتخفيف التقطّع دون إضافة تأخير مفرط للقنوات المباشرة.
+    const liveCache = 6000 + bufferBoost;
     const options = isLive
       ? [
           `--network-caching=${liveCache}`,
@@ -679,6 +681,7 @@ export function VlcFallbackPlayer({
           `--file-caching=${liveCache}`,
           '--http-reconnect',
           '--http-continuous',
+          '--network-reconnect',
           '--avcodec-hw=any',
         ]
       : [
@@ -686,6 +689,7 @@ export function VlcFallbackPlayer({
           `--file-caching=${8000 + bufferBoost}`,
           '--http-reconnect',
           '--http-continuous',
+          '--network-reconnect',
           '--avcodec-hw=any',
         ];
 
