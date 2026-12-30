@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, Linking, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
+import Constants from 'expo-constants';
+import { readItem } from '@/data/firebase';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -46,7 +48,22 @@ export default function HomeScreen() {
   const [panel, setPanel] = useState<Panel>(null);
   const [now, setNow] = useState(() => new Date());
 
+  const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
+
   useGlobalRemoteShortcuts();
+
+  useEffect(() => {
+    if (!session) return;
+    const num = (v: string) => v.split('.').reduce((a, p) => a * 1000 + (Number(p) || 0), 0);
+    void readItem<{ version?: string; url?: string }>('app_update')
+      .then((data) => {
+        const { version, url } = data ?? {};
+        if (version && url?.startsWith('https://') && num(version) > num(Constants.expoConfig?.version ?? '0')) {
+          setUpdate({ version, url });
+        }
+      })
+      .catch(() => undefined);
+  }, [session]);
 
   useEffect(() => {
     if (!booting && !session) router.replace('/');
@@ -165,6 +182,12 @@ export default function HomeScreen() {
               </Focusable>
             )) : <Text style={styles.dim}>{panel === 'favorites' ? L('لا توجد عناصر في المفضلة بعد.', 'No favorites yet.') : L('لا يوجد سجل مشاهدة بعد.', 'No history yet.')}</Text>}
           </ScrollView>
+        ) : null}
+
+        {update ? (
+          <Focusable label={L('تحديث جديد', 'New update')} onPress={() => void Linking.openURL(update.url)} style={styles.entry}>
+            <Text style={styles.toolText}>{L('يتوفر تحديث جديد', 'Update available')} {update.version}</Text>
+          </Focusable>
         ) : null}
 
         {lastError ? (

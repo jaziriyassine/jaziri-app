@@ -44,14 +44,14 @@ export function MediaCard({
   const posterWidth = compact
     ? 94
     : posterSize === 'large'
-      ? 168
-      : 126;
+      ? 188
+      : 150;
 
   const posterHeight = compact
     ? 132
     : posterSize === 'large'
-      ? 236
-      : 178;
+      ? 264
+      : 212;
 
   const detail =
     resolvedKind === 'series' && 'seasons' in item
@@ -210,7 +210,9 @@ const styles = StyleSheet.create({
   },
 
   focused: {
-    transform: [{ scale: 1.045 }],
+    transform: [{ scale: 1.08 }],
+    borderWidth: 3,
+    borderColor: '#FF2D3D',
     shadowOpacity: 0.42,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 0 },

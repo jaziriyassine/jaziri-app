@@ -24,6 +24,10 @@
       ".read": "auth != null",
       ".write": "auth != null && auth.token.admin === true"
     },
+    "app_update": {
+      ".read": "auth != null",
+      ".write": false
+    },
     "match_day": {
       ".read": "auth != null",
       ".write": false

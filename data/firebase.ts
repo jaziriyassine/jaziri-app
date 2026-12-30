@@ -658,6 +658,9 @@ export const mapChannel = (
           ? item.i
           : undefined,
 
+  backupUrl:
+    typeof item.backup_url === 'string' ? item.backup_url : undefined,
+
   streamUrl: String(
     item.stream_url ??
     item.url ??

@@ -1,6 +1,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Platform, StyleSheet, View } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, type VideoSource } from 'expo-video';
 import { usePreventScreenCapture } from 'expo-screen-capture';
@@ -15,6 +15,7 @@ import { usePlayerSettings } from './PlayerSettings';
 import { getPlayerSettings } from '@/utils/playerSettings';
 import { usePlayerInput } from './PlayerInput';
 import { usePlayerProgress } from './PlayerProgress';
+import { onRemoteKey } from '@/utils/tv/InputManager';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 
 import {
@@ -505,6 +506,8 @@ export default function PlayerScreen() {
     previousEngineRef.current = engine;
   }, [engine, player, source]);
 
+  const lastChannelRef = useRef<Channel | null>(null);
+
   const switchChannel = useCallback(
     async (channel: Channel) => {
       if (
@@ -518,6 +521,7 @@ export default function PlayerScreen() {
 
       refreshingRef.current = true;
       setError('');
+      lastChannelRef.current = activeChannel;
       setActiveChannel(channel);
 
       try {
@@ -541,7 +545,7 @@ export default function PlayerScreen() {
       }
     },
     [
-      activeChannel?.id,
+      activeChannel,
       engine,
       player,
       recordChannelWatch,
@@ -579,6 +583,12 @@ export default function PlayerScreen() {
     (value: number) => {
       if (!isLive || channels.length === 0) return;
 
+      // 0 = الرجوع إلى القناة السابقة.
+      if (value === 0) {
+        if (lastChannelRef.current) void switchChannel(lastChannelRef.current);
+        return;
+      }
+
       const index = value - 1;
 
       if (index < 0 || index >= channels.length) return;
@@ -587,6 +597,21 @@ export default function PlayerScreen() {
     },
     [channels, isLive, switchChannel]
   );
+
+  // زر Last Channel في الريموت (KEYCODE 229).
+  useEffect(() => onRemoteKey((event) => {
+    if (event.action === 'down' && event.keyCode === 229) jumpToChannelNumber(0);
+  }), [jumpToChannelNumber]);
+
+  // عند فشل VLC: جرّب الرابط البديل أولًا، ثم ExoPlayer.
+  const handleVlcFallback = useCallback(() => {
+    const backup = activeChannel?.backupUrl;
+    if (activeChannel && backup && activeChannel.streamUrl !== backup) {
+      setActiveChannel({ ...activeChannel, streamUrl: backup });
+    } else {
+      setEngine('expo');
+    }
+  }, [activeChannel]);
 
   const exitPlayer = useCallback(() => {
     if (exitingRef.current) return true;
@@ -936,8 +961,13 @@ export default function PlayerScreen() {
           )}
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
-          onFallback={() => setEngine('expo')}
+          onFallback={handleVlcFallback}
         />
+        {pendingDigits ? (
+          <Text style={{ position: 'absolute', top: 28, right: 36, color: '#FFFFFF', fontSize: 44, fontWeight: '700' }}>
+            {pendingDigits}
+          </Text>
+        ) : null}
       </View>
     );
   }

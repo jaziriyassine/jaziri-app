@@ -7,6 +7,7 @@ export type Channel = {
   name: string;
   logoUrl?: string;
   streamUrl: string;
+  backupUrl?: string;
   category: string;
 };
 
