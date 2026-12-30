@@ -50,11 +50,11 @@ function SwitchRow({
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
       onPress={onPress}
-      style={({ pressed, ...state }) => [
+      style={({ pressed, focused }) => [
         styles.settingRow,
         {
           backgroundColor: colors.card,
-          borderColor: ((state as { focused?: boolean }).focused ?? false)
+          borderColor: focused
             ? colors.accent
             : value
               ? colors.primary
@@ -143,11 +143,11 @@ function OptionButton({
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={({ pressed, ...state }) => [
+      style={({ pressed, focused }) => [
         styles.option,
         {
           backgroundColor: selected ? colors.primary : colors.muted,
-          borderColor: ((state as { focused?: boolean }).focused ?? false)
+          borderColor: focused
             ? colors.accent
             : selected
               ? colors.primary
@@ -333,11 +333,11 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('settings')}
           onPress={() => router.back()}
-          style={({ pressed, ...state }) => [
+          style={({ pressed, focused }) => [
             styles.back,
             {
               backgroundColor: colors.card,
-              borderWidth: ((state as { focused?: boolean }).focused ?? false) ? 2 : 0,
+              borderWidth: focused ? 2 : 0,
               borderColor: colors.accent,
             },
             pressed && styles.pressed,
@@ -686,11 +686,11 @@ export default function SettingsScreen() {
             accessibilityRole="button"
             disabled={loading}
             onPress={() => void refreshCatalog()}
-            style={({ pressed, ...state }) => [
+            style={({ pressed, focused }) => [
               styles.link,
               {
                 backgroundColor: colors.muted,
-                borderColor: ((state as { focused?: boolean }).focused ?? false)
+                borderColor: focused
                   ? colors.accent
                   : colors.border,
                 flexDirection: rowDirection,
@@ -790,10 +790,10 @@ export default function SettingsScreen() {
         focusable
         accessibilityRole="button"
         onPress={confirmSignOut}
-        style={({ pressed, ...state }) => [
+        style={({ pressed, focused }) => [
           styles.logout,
           {
-            borderColor: ((state as { focused?: boolean }).focused ?? false)
+            borderColor: focused
               ? colors.accent
               : colors.destructive,
             flexDirection: rowDirection,

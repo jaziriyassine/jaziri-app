@@ -97,7 +97,7 @@ const INITIAL_MOVIES_PAGE_SIZE = 60;
 
 const INITIAL_CHANNEL_CATEGORY_PAGE_SIZE = 18;
 
-const CHANNEL_PAGE_SIZE = 12;
+const CHANNEL_PAGE_SIZE = 60;
 const MOVIES_PAGE_SIZE = 100;
 const SERIES_PAGE_SIZE = 100;
 
@@ -183,6 +183,8 @@ export function AppProvider({
   });
 
   const loadingMoreRef = useRef(false);
+  const sessionAliveRef = useRef(false);
+  const autoFailuresRef = useRef({ channels: 0, movies: 0, series: 0 });
 
   /**
    * استرجاع الفئات عند الحاجة.
@@ -341,6 +343,7 @@ export function AppProvider({
     }
 
     const errors: string[] = [];
+    autoFailuresRef.current = { channels: 0, movies: 0, series: 0 };
 
     try {
       const channelRequest = readChannelsByCategory(
@@ -527,6 +530,7 @@ export function AppProvider({
       // نحفظ فقط ما نجح تحميله، فيبقى الكاش السابق سليماً.
       if (keys.length > 0) {
         void updateCatalogSnapshot({
+          refreshed: true,
           channels: loaded.channels ? nextChannels : undefined,
           movies: loaded.movies ? nextMovies : undefined,
           series: loaded.series ? nextSeries : undefined,
@@ -729,15 +733,21 @@ export function AppProvider({
     setLoadingMore(collection);
     setLastError(null);
 
+    // يتوقف التنزيل إذا بدأ تحديث جديد أو خرج المستخدم.
+    const generation = catalogRequestRef.current;
+    const stale = () =>
+      generation !== catalogRequestRef.current || !sessionAliveRef.current;
+    let publishedAt = 0;
+
     try {
       if (collection === 'channels') {
         let cursor = cursors.channels;
         let more = hasMore.channels;
         let accumulated = channels;
 
-        while (more) {
+        while (more && !stale()) {
           const page = await readChannelsByCategory(
-            24,
+            200,
             cursor,
             categoryNames,
           );
@@ -747,10 +757,16 @@ export function AppProvider({
             page.channels,
           );
 
-          setChannels(accumulated);
-
           cursor = page.nextCategory ?? cursor;
           more = page.hasMoreCategories;
+
+          // نحدّث الشاشة كل ثانيتين حتى لا تثقل على الأجهزة الضعيفة.
+          if (!stale() && (!more || Date.now() - publishedAt > 2000)) {
+            publishedAt = Date.now();
+            const saved = cursor;
+            setChannels(accumulated);
+            setCursors((current) => ({ ...current, channels: saved }));
+          }
 
           if (
             page.channels.length === 0 &&
@@ -759,6 +775,10 @@ export function AppProvider({
             break;
           }
         }
+
+        if (stale()) return;
+        autoFailuresRef.current.channels = 0;
+        setChannels(accumulated);
 
         setCursors((current) => ({
           ...current,
@@ -788,17 +808,14 @@ export function AppProvider({
       );
 
       let cursor = cursors[collection];
-      let more: boolean = hasMore[collection];
+      let more = hasMore[collection];
 
       let accumulatedMovies = movies;
       let accumulatedSeries = series;
 
-      const pageSize =
-        collection === 'movies'
-          ? MOVIES_PAGE_SIZE
-          : SERIES_PAGE_SIZE;
+      const pageSize = 200;
 
-      while (more) {
+      while (more && !stale()) {
         const page = await readLazyMediaPage(
           collection,
           categories,
@@ -817,8 +834,6 @@ export function AppProvider({
             accumulatedMovies,
             mapped,
           );
-
-          setMovies(accumulatedMovies);
         }
 
         if (collection === 'series') {
@@ -836,12 +851,18 @@ export function AppProvider({
             accumulatedSeries,
             mapped,
           );
-
-          setSeries(accumulatedSeries);
         }
 
         cursor = page.nextCursor ?? cursor;
         more = page.hasMore;
+
+        if (!stale() && (!more || Date.now() - publishedAt > 2000)) {
+          publishedAt = Date.now();
+          const saved = cursor;
+          if (collection === 'movies') setMovies(accumulatedMovies);
+          else setSeries(accumulatedSeries);
+          setCursors((current) => ({ ...current, [collection]: saved }));
+        }
 
         if (
           page.items.length === 0 &&
@@ -860,6 +881,11 @@ export function AppProvider({
           );
         }
       }
+
+      if (stale()) return;
+      autoFailuresRef.current[collection] = 0;
+      if (collection === 'movies') setMovies(accumulatedMovies);
+      else setSeries(accumulatedSeries);
 
       setCursors((current) => ({
         ...current,
@@ -895,6 +921,7 @@ export function AppProvider({
         });
       }
     } catch (error) {
+      autoFailuresRef.current[collection] += 1;
       setLastError(
         error instanceof Error
           ? error.message
@@ -907,6 +934,28 @@ export function AppProvider({
       loadAllInFlightRef.current[collection] = false;
     }
   };
+
+  /**
+   * تنزيل بقية المكتبة آلياً في الخلفية، قسماً بعد قسم.
+   */
+  useEffect(() => {
+    sessionAliveRef.current = Boolean(session);
+
+    if (!session || loading || loadingMore) return undefined;
+
+    const failures = autoFailuresRef.current;
+    const next = (['channels', 'movies', 'series'] as const).find(
+      (key) => hasMore[key] && failures[key] < 3,
+    );
+
+    if (!next) return undefined;
+
+    const timer = setTimeout(
+      () => void loadAll(next),
+      1500 + failures[next] * 10000,
+    );
+    return () => clearTimeout(timer);
+  }, [session, loading, loadingMore, hasMore]);
 
   /**
    * عرض الكاش أولاً، ثم تحديثه عند الحاجة.
@@ -949,7 +998,7 @@ export function AppProvider({
 
           if (
             Date.now() - snapshot.savedAt >
-            5 * 60 * 1000
+            6 * 60 * 60 * 1000
           ) {
             void refreshCatalog();
           }

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChannelCard } from '@/components/ChannelCard';
@@ -52,11 +52,40 @@ export function TVBrowse({ kind }: { kind: Kind }) {
   const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 190 : 150)));
   const rtl = language === 'ar';
 
-  const more = () => {
-    if (!app.loading && !app.loadingMore && !search && app.hasMore[kind] && items.length > 0) {
+  // نحفظ «المطلوب عرضه»، فلا يضيع الطلب إن وصل المستخدم للنهاية أثناء تحميل آخر.
+  const page = columns * 6;
+  const [wanted, setWanted] = useState(page);
+  const lastCount = useRef(-1);
+  const stalls = useRef(0);
+  const needMore = filtered.length < wanted && app.hasMore[kind] && !app.loading &&
+    !app.loadingMore && items.length > 0 && search.length !== 1;
+
+  useEffect(() => {
+    setWanted(page);
+    stalls.current = 0;
+    lastCount.current = -1;
+  }, [category, search, page]);
+
+  useEffect(() => {
+    if (!needMore) return undefined;
+    // لم يصل شيء جديد: نعيد المحاولة بمهلة متزايدة، ثلاث مرات على الأكثر.
+    const stalled = lastCount.current === items.length;
+    if (stalled && stalls.current >= 3) return undefined;
+    const timer = setTimeout(() => {
+      stalls.current = stalled ? stalls.current + 1 : 0;
+      lastCount.current = items.length;
       void app.loadMore(kind);
-    }
+    }, stalled ? 1500 * (stalls.current + 1) : 0);
+    return () => clearTimeout(timer);
+  }, [needMore, items.length]);
+
+  const retry = () => {
+    stalls.current = 0;
+    void (items.length > 0 && app.hasMore[kind] ? app.loadMore(kind) : app.refreshCatalog());
   };
+  const skeletons = (count: number) => (
+    <Skeletons count={count} columns={columns} color={colors.card} ratio={kind === 'channels' ? 1.1 : 0.67} />
+  );
 
   const button = (label: string, onPress: () => void, active = false) => (
     <Pressable
@@ -105,8 +134,8 @@ export function TVBrowse({ kind }: { kind: Kind }) {
           initialNumToRender={columns * 3}
           maxToRenderPerBatch={columns * 2}
           windowSize={5}
-          onEndReached={more}
-          onEndReachedThreshold={0.6}
+          onEndReached={() => setWanted(filtered.length + page)}
+          onEndReachedThreshold={2}
           renderItem={({ item }) => (
             <View style={{ width: `${100 / columns}%`, padding: 6, alignItems: 'center' }}>
               {kind === 'channels' ? (
@@ -126,19 +155,39 @@ export function TVBrowse({ kind }: { kind: Kind }) {
               )}
             </View>
           )}
-          ListEmptyComponent={app.loading ? (
-            <ActivityIndicator size="large" color={colors.primary} />
-          ) : (
+          ListEmptyComponent={app.loading || app.loadingMore || needMore ? skeletons(columns * 3) : (
             <Text style={[s.text, { color: colors.mutedForeground }]}>
               {app.lastError ?? t(search ? 'no_matching_results' : 'channels_empty')}
             </Text>
           )}
-          ListFooterComponent={app.loadingMore === kind ? (
-            <ActivityIndicator color={colors.primary} />
-          ) : app.lastError ? button(t('retry'), () => void app.refreshCatalog()) : null}
+          ListFooterComponent={app.loadingMore === kind && filtered.length > 0
+            ? skeletons(columns)
+            : app.lastError ? button(t('retry'), retry) : null}
         />
       </View>
     </View>
+  );
+}
+
+/** بطاقات مؤقتة نابضة تظهر أثناء التحميل. */
+function Skeletons({ count, columns, color, ratio }: { count: number; columns: number; color: string; ratio: number }) {
+  const pulse = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    const step = (toValue: number) => Animated.timing(pulse, { toValue, duration: 700, useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([step(1), step(0.4)]));
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  return (
+    <Animated.View style={{ flexDirection: 'row', flexWrap: 'wrap', opacity: pulse }}>
+      {Array.from({ length: count }, (_, i) => (
+        <View key={i} style={{ width: `${100 / columns}%`, padding: 6 }}>
+          <View style={{ aspectRatio: ratio, borderRadius: 12, backgroundColor: color }} />
+        </View>
+      ))}
+    </Animated.View>
   );
 }
 

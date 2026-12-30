@@ -452,6 +452,7 @@ export default function SeriesDetailScreen() {
 
           <ScrollView
             horizontal
+            inverted
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.seasons}

@@ -15,6 +15,7 @@ const LANGUAGE_KEY = 'jaziri-language';
 
 const translations = {
   ar: {
+    home_syncing: 'جارٍ تحميل المحتوى في الخلفية',
     nav_live: 'القنوات المباشرة',
     nav_movies: 'الأفلام',
     nav_series: 'المسلسلات',
@@ -147,6 +148,7 @@ const translations = {
   },
 
   en: {
+    home_syncing: 'Loading in the background',
     nav_live: 'Live TV',
     nav_movies: 'Movies',
     nav_series: 'Series',
@@ -279,6 +281,7 @@ const translations = {
   },
 
   fr: {
+    home_syncing: 'Chargement en arrière-plan',
     nav_live: 'TV en direct',
     nav_movies: 'Films',
     nav_series: 'Séries',

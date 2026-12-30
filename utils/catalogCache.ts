@@ -116,6 +116,7 @@ export const updateCatalogSnapshot = async (
     categoryNames?: Record<string, string>;
     cursors?: Partial<CatalogCursors>;
     hasMore?: Partial<CatalogHasMore>;
+    refreshed?: boolean;
   }
 ): Promise<void> => {
   if (!pendingBase) {
@@ -150,7 +151,8 @@ export const updateCatalogSnapshot = async (
       ...patch.hasMore,
     },
 
-    savedAt: Date.now(),
+    // عمر الكاش يُحسب من آخر تحديث كامل، لا من آخر إضافة.
+    savedAt: patch.refreshed ? Date.now() : current.savedAt || Date.now(),
   };
 
   pendingSnapshot = next;
