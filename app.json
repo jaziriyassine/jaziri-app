@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "jaziri-iptv",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": false,
+    "newArchEnabled": true,
     "splash": {
       "image": "./assets/images/icon.png",
       "resizeMode": "contain",
@@ -37,6 +37,17 @@
       "expo-font",
       "expo-video",
       [
+        "react-native-vlc-media-player",
+        {
+          "ios": {
+            "includeVLCKit": false
+          },
+          "android": {
+            "legacyJetifier": false
+          }
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {
@@ -51,7 +62,6 @@
             ],
             "packagingOptions": {
               "pickFirst": [
-                "**/libc++_shared.so",
                 "**/libjsc.so",
                 "**/libfbjni.so"
               ]

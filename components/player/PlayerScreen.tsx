@@ -13,6 +13,7 @@ import { PlayerControls } from './PlayerControls';
 import { PlayerOverlay } from './PlayerOverlay';
 import { usePlayerSettings } from './PlayerSettings';
 import { getPlayerSettings } from '@/utils/playerSettings';
+import { normalizeStreamUrl, normalizeVlcStreamUrl } from '@/utils/streamSecurity';
 import { usePlayerInput } from './PlayerInput';
 import { usePlayerProgress } from './PlayerProgress';
 import { onRemoteKey } from '@/utils/tv/InputManager';
@@ -44,10 +45,11 @@ const STREAM_REQUEST_HEADERS: Record<string, string> = {
 };
 
 function toVideoSource(url: string): VideoSource | null {
-  if (!url) return null;
+  const safeUrl = normalizeStreamUrl(url);
+  if (!safeUrl) return null;
 
   return {
-    uri: url,
+    uri: safeUrl,
     headers: STREAM_REQUEST_HEADERS,
   };
 }
@@ -111,10 +113,11 @@ export default function PlayerScreen() {
 
   // VLC هو المشغل الافتراضي؛ لا نحمّل نفس البث في Expo بالتوازي.
   const [engine, setEngine] = useState<'expo' | 'vlc'>('vlc');
+  const [fallbackSource, setFallbackSource] = useState<string | null>(null);
   const [settingsReady, setSettingsReady] = useState(false);
 
   const player = useVideoPlayer(
-    engine === 'expo' ? toVideoSource(source) : null,
+    engine === 'expo' ? toVideoSource(fallbackSource ?? source) : null,
     (instance) => {
       instance.loop = false;
       instance.keepScreenOnWhilePlaying = true;
@@ -132,7 +135,7 @@ export default function PlayerScreen() {
     }
   );
 
-  // لا يتم التبديل تلقائياً بين المشغلات عند حدوث خطأ.
+  // Track the current engine so an automatic fallback loads the last valid VLC URI.
   const previousEngineRef = useRef<'expo' | 'vlc'>('vlc');
 
   const [vlcProgress, setVlcProgress] = useState({
@@ -272,7 +275,7 @@ export default function PlayerScreen() {
     } catch {
       // تجاهل المحاولة أثناء تغيير المصدر.
     }
-  }, [engine, player, status, source]);
+  }, [engine, fallbackSource, player, status, source]);
 
   const toggleFullscreen = useCallback(() => {
     if (isFullscreen) {
@@ -354,13 +357,19 @@ export default function PlayerScreen() {
     async (
       mode: Exclude<RefreshMode, null> = 'manual'
     ) => {
+      const targetUrl = fallbackSource ?? source;
+      const targetVideoSource = toVideoSource(targetUrl);
+
       if (
         engine !== 'expo' ||
         exitingRef.current ||
         !mountedRef.current ||
-        !source ||
+        !targetVideoSource ||
         refreshingRef.current
       ) {
+        if (engine === 'expo' && !targetVideoSource) {
+          setError('رابط البث غير صالح أو غير مدعوم في ExoPlayer.');
+        }
         return;
       }
 
@@ -414,7 +423,7 @@ export default function PlayerScreen() {
           }
 
           try {
-            await player.replaceAsync(toVideoSource(source));
+            await player.replaceAsync(targetVideoSource);
 
             if (shouldRestorePosition) {
               player.currentTime = playbackTime;
@@ -466,12 +475,12 @@ export default function PlayerScreen() {
       engine,
       isLive,
       player,
+      fallbackSource,
       source,
     ]
   );
 
-  // إذا اختار المستخدم Expo من الإعدادات، حمّل المصدر عليه.
-  // لا يوجد تحويل تلقائي من VLC إلى Expo هنا.
+  // Load the current URI when the selected engine changes from VLC to Expo.
   useEffect(() => {
     if (
       previousEngineRef.current === 'vlc' &&
@@ -480,10 +489,15 @@ export default function PlayerScreen() {
       let cancelled = false;
 
       const startExpo = async () => {
-        if (!source || exitingRef.current) return;
+        const targetSource = fallbackSource ?? source;
+        const videoSource = toVideoSource(targetSource);
+        if (!videoSource || exitingRef.current) {
+          setError('رابط البث غير صالح أو غير مدعوم في ExoPlayer.');
+          return;
+        }
 
         try {
-          await player.replaceAsync(toVideoSource(source));
+          await player.replaceAsync(videoSource);
 
           if (cancelled || exitingRef.current) return;
 
@@ -504,7 +518,11 @@ export default function PlayerScreen() {
     }
 
     previousEngineRef.current = engine;
-  }, [engine, player, source]);
+  }, [engine, fallbackSource, player, source]);
+
+  useEffect(() => {
+    setFallbackSource(null);
+  }, [source]);
 
   const lastChannelRef = useRef<Channel | null>(null);
 
@@ -519,17 +537,23 @@ export default function PlayerScreen() {
         return;
       }
 
+      const nextVideoSource = engine === 'expo'
+        ? toVideoSource(channel.streamUrl)
+        : null;
+      if (engine === 'expo' && !nextVideoSource) {
+        setError('رابط هذه القناة غير صالح أو غير مدعوم في ExoPlayer.');
+        return;
+      }
+
       refreshingRef.current = true;
       setError('');
       lastChannelRef.current = activeChannel;
+      setFallbackSource(null);
       setActiveChannel(channel);
 
       try {
-        if (engine === 'expo') {
-          await player.replaceAsync(
-            toVideoSource(channel.streamUrl)
-          );
-
+        if (engine === 'expo' && nextVideoSource) {
+          await player.replaceAsync(nextVideoSource);
           player.play();
         }
 
@@ -604,13 +628,29 @@ export default function PlayerScreen() {
   }), [jumpToChannelNumber]);
 
   // عند فشل VLC: جرّب الرابط البديل أولًا، ثم ExoPlayer.
-  const handleVlcFallback = useCallback(() => {
+  const handleVlcFallback = useCallback((lastSource: string): boolean => {
     const backup = activeChannel?.backupUrl;
-    if (activeChannel && backup && activeChannel.streamUrl !== backup) {
-      setActiveChannel({ ...activeChannel, streamUrl: backup });
-    } else {
-      setEngine('expo');
+    const safeBackup = normalizeVlcStreamUrl(backup);
+
+    if (
+      activeChannel &&
+      safeBackup &&
+      activeChannel.streamUrl !== safeBackup
+    ) {
+      setActiveChannel({ ...activeChannel, streamUrl: safeBackup });
+      return true;
     }
+
+    const safeExpoSource = normalizeStreamUrl(lastSource);
+    if (safeExpoSource) {
+      setFallbackSource(safeExpoSource);
+      setEngine('expo');
+      setError('تم تحويل التشغيل إلى ExoPlayer بعد تعذر VLC.');
+      return true;
+    }
+
+    setError('تعذر تشغيل هذا الرابط في VLC ولا يدعم ExoPlayer بروتوكوله.');
+    return false;
   }, [activeChannel]);
 
   const exitPlayer = useCallback(() => {
