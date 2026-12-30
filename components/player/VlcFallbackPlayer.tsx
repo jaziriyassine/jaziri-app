@@ -70,8 +70,8 @@ function toSeconds(value: unknown): number {
     return 0;
   }
 
-  // أحداث VLC في هذه المكتبة تصل بوحدة milliseconds.
-  return numberValue / 1000;
+  // react-native-vlc-media-player reports currentTime and duration in seconds.
+  return numberValue;
 }
 
 function formatTime(seconds: number): string {
