@@ -39,7 +39,7 @@ export const FocusPressable = forwardRef<React.ComponentRef<typeof Pressable>, F
           typeof style === 'function'
             ? style({ ...state, focused })
             : style,
-          focused && { borderWidth: 3, borderColor: colors.foreground },
+          focused && { borderWidth: 3, borderColor: colors.primary },
         ]}
       />
     );

@@ -39,6 +39,7 @@ export type VlcFallbackPlayerProps = {
   initialPositionSeconds?: number;
   onProgressChange?: (progress: Progress) => void;
   onRefreshSource?: () => Promise<string | null | undefined>;
+  onFallback?: () => void;
 };
 
 type VlcProgressEvent = {
@@ -107,6 +108,7 @@ export function VlcFallbackPlayer({
   initialPositionSeconds = 0,
   onProgressChange,
   onRefreshSource,
+  onFallback,
 }: VlcFallbackPlayerProps) {
   const colors = useColors();
 
@@ -254,6 +256,12 @@ export function VlcFallbackPlayer({
         return;
       }
 
+      // بعد 3 محاولات فاشلة للقناة ننتقل إلى ExoPlayer.
+      if (isLive && onFallback && retryCountRef.current >= 3) {
+        onFallback();
+        return;
+      }
+
       reconnectingRef.current = true;
       hasStartedRef.current = false;
       setShowSpinner(!hasEverStartedRef.current);
@@ -323,6 +331,7 @@ export function VlcFallbackPlayer({
       autoRestartEnabled,
       clearRetryTimer,
       isLive,
+      onFallback,
     ]
   );
 
@@ -724,6 +733,7 @@ export function VlcFallbackPlayer({
       ]}
     >
       <VLCPlayer
+        key={streamKey}
         style={StyleSheet.absoluteFill}
         source={vlcSource}
         autoplay

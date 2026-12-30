@@ -936,6 +936,7 @@ export default function PlayerScreen() {
           )}
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
+          onFallback={() => setEngine('expo')}
         />
       </View>
     );
