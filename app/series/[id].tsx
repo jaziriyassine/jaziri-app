@@ -156,10 +156,12 @@ export default function SeriesDetailScreen() {
 
   const { id } = useLocalSearchParams<{ id: string }>();
 
-  const { getSeries } = useApp();
+  const { getSeries, series: catalog } = useApp();
   const { getContinueWatching } = useLibrary();
 
-  const [series, setSeries] = useState<Series>();
+  const [loaded, setSeries] = useState<Series>();
+  // نعرض البيانات المعروفة فوراً بينما تُجلب الحلقات.
+  const series = loaded ?? catalog.find((item) => item.id === String(id));
   const [season, setSeason] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -196,7 +198,8 @@ export default function SeriesDetailScreen() {
 
   useEffect(() => {
     void loadSeries();
-  }, [loadSeries]);
+    // عند تغيّر المسلسل فقط، لا مع كل تحديث للمكتبة.
+  }, [id]);
 
   const selected = series?.seasons.find(
     (item) => item.number === season
@@ -225,28 +228,8 @@ export default function SeriesDetailScreen() {
     });
   };
 
-  if (loading) {
-    return (
-      <View
-        style={[
-          styles.center,
-          { backgroundColor: colors.background },
-        ]}
-      >
-        <ActivityIndicator
-          color={colors.primary}
-          size="large"
-        />
-        <Text
-          style={[
-            styles.loadingText,
-            { color: colors.mutedForeground },
-          ]}
-        >
-          جاري تحميل المسلسل...
-        </Text>
-      </View>
-    );
+  if (loading && !series) {
+    return <View style={[styles.center, { backgroundColor: colors.background }]} />;
   }
 
   if (error || !series) {

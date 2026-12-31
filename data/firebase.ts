@@ -940,26 +940,25 @@ export const mapSeries = (
     findGenreFromEpisodes() ??
     'عام';
 
+  // الحلقات قد تأتي كمصفوفة أو ككائن مفاتيحه أرقام المواسم.
+  const groups = Object.entries((item.episodes ?? {}) as Record<string, unknown>)
+    .map(([key, group]) => ({
+      number: Number(key),
+      list: Object.values((group ?? {}) as Record<string, unknown>).filter(
+        (entry): entry is Record<string, unknown> =>
+          typeof entry === 'object' && entry !== null &&
+          ('id' in entry || 'video_url' in entry || 'stream_url' in entry)
+      ),
+    }))
+    .filter((group) => group.list.length > 0);
+
   const seasons: Season[] = includeEpisodes
     ? (
-        seasonMetadata.length
-          ? seasonMetadata.map((season, index) => {
-              const number = Number(
-                season.season_number ?? index + 1
-              );
-
-              return {
-                number,
-                episodes: (
-                  episodeGroups[number] ?? []
-                ).map((episode, episodeIndex) =>
-                  mapEpisode(
-                    episode,
-                    episodeIndex + 1
-                  )
-                ),
-              };
-            })
+        groups.length
+          ? groups.map(({ number, list }) => ({
+              number,
+              episodes: list.map((episode, index) => mapEpisode(episode, index + 1)),
+            }))
           : seasonsObject
             ? Object.entries(seasonsObject).map(
                 ([seasonNumber, season]) => ({
