@@ -18,11 +18,11 @@ type Panel = 'favorites' | 'history' | null;
 
 // استبدل الملفات في assets/images/home بصورك (نفس الأسماء) لتغيير البطاقات والخلفية.
 const ART = {
-  tv: { color: require('@/assets/images/home/live.jpg'), gray: require('@/assets/images/home/live-gray.jpg') },
-  film: { color: require('@/assets/images/home/movies.jpg'), gray: require('@/assets/images/home/movies-gray.jpg') },
-  layers: { color: require('@/assets/images/home/series.jpg'), gray: require('@/assets/images/home/series-gray.jpg') },
-  calendar: { color: require('@/assets/images/home/match.jpg'), gray: require('@/assets/images/home/match-gray.jpg') },
-  star: { color: require('@/assets/images/home/favorites.jpg'), gray: require('@/assets/images/home/favorites-gray.jpg') },
+  tv: { bg: require('@/assets/images/home/live.jpg'), color: require('@/assets/images/home/live-card.jpg'), gray: require('@/assets/images/home/live-gray.jpg') },
+  film: { bg: require('@/assets/images/home/movies.jpg'), color: require('@/assets/images/home/movies-card.jpg'), gray: require('@/assets/images/home/movies-gray.jpg') },
+  layers: { bg: require('@/assets/images/home/series.jpg'), color: require('@/assets/images/home/series-card.jpg'), gray: require('@/assets/images/home/series-gray.jpg') },
+  calendar: { bg: require('@/assets/images/home/match.jpg'), color: require('@/assets/images/home/match-card.jpg'), gray: require('@/assets/images/home/match-gray.jpg') },
+  star: { bg: require('@/assets/images/home/favorites.jpg'), color: require('@/assets/images/home/favorites-card.jpg'), gray: require('@/assets/images/home/favorites-gray.jpg') },
 };
 const RED = '#D4AF37';
 
@@ -143,7 +143,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <Image source={ART[active].color} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={6} transition={250} />
+      <Image source={ART[active].bg} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={6} transition={250} />
       <View pointerEvents="none" style={styles.shade} />
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
   grid: { alignItems: 'stretch' },
   tile: { flex: 1, justifyContent: 'flex-end', borderRadius: 18, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden', backgroundColor: '#0C1322' },
   caption: { backgroundColor: 'rgba(7,11,20,0.7)', paddingVertical: 12, alignItems: 'center' },
-  shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(7,11,20,0.68)' },
+  shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(7,11,20,0.55)' },
   tileText: { color: '#FFF', fontFamily: 'Inter_700Bold' },
   tool: { flex: 1, borderRadius: 8, borderWidth: 2, borderColor: '#222D43', backgroundColor: '#0C1322', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 6 },
   toolText: { color: '#FFF', fontFamily: 'Inter_600SemiBold', fontSize: 13, flexShrink: 1 },
