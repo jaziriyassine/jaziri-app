@@ -15,7 +15,7 @@ import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
 
 type Icon = React.ComponentProps<typeof Feather>['name'];
 type Panel = 'favorites' | 'history' | null;
-const RED = '#FF2D3D';
+const RED = '#D4AF37';
 
 function Focusable({ style, onPress, children, label, preferred }: {
   style: object | object[]; onPress: () => void; children: React.ReactNode; label: string; preferred?: boolean;

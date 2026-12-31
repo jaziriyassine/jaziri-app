@@ -345,7 +345,7 @@ export default function SeriesDetailScreen() {
             <Feather
               name="arrow-right"
               size={21}
-              color="#FFFFFF"
+              color="#070B14"
             />
           </Pressable>
 
@@ -354,7 +354,7 @@ export default function SeriesDetailScreen() {
               <Feather
                 name="tv"
                 size={12}
-                color="#FFFFFF"
+                color="#070B14"
               />
               <Text style={styles.seriesBadgeText}>
                 مسلسل
@@ -628,7 +628,7 @@ const styles = StyleSheet.create({
   },
 
   seriesBadgeText: {
-    color: '#FFFFFF',
+    color: '#070B14',
     fontFamily: 'Inter_600SemiBold',
     fontSize: 11,
   },

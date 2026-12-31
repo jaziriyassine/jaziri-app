@@ -168,8 +168,8 @@ export function PlayerControls({
                 pressed && styles.pressed,
               ]}
             >
-              <Feather name="repeat" size={15} color="#FFFFFF" />
-              <Text style={styles.autoReplayText}>AUTO REPLAY</Text>
+              <Feather name="repeat" size={15} color={autoReplay ? colors.primaryForeground : colors.foreground} />
+              <Text style={[styles.autoReplayText, autoReplay && { color: colors.primaryForeground }]}>AUTO REPLAY</Text>
             </Pressable>
           </View>
         ) : null}

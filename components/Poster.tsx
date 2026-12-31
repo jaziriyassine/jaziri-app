@@ -6,7 +6,7 @@ import { useColors } from '@/hooks/useColors';
 
 export function Poster({ uri, size = 'medium' }: { uri?: string; size?: 'small' | 'medium' | 'large' }) {
   const colors = useColors();
-  const dimensions = size === 'small' ? { width: 94, height: 132 } : size === 'large' ? { width: 168, height: 236 } : { width: 126, height: 178 };
+  const dimensions = size === 'small' ? { width: 94, height: 141 } : size === 'large' ? { width: 188, height: 282 } : { width: 150, height: 225 };
   return (
     <View style={[styles.frame, dimensions, { backgroundColor: colors.muted }]}>
       <Image
@@ -21,5 +21,5 @@ export function Poster({ uri, size = 'medium' }: { uri?: string; size?: 'small' 
 }
 
 const styles = StyleSheet.create({
-  frame: { borderRadius: 16, overflow: 'hidden' },
+  frame: { borderRadius: 6, overflow: 'hidden' },
 });

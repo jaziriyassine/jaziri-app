@@ -49,7 +49,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
 
   const wide = width >= 700;
   const side = wide ? Math.min(240, width * 0.22) : 0;
-  const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 190 : 150)));
+  const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 204 : 166)));
   const rtl = language === 'ar';
 
   // نحفظ «المطلوب عرضه»، فلا يضيع الطلب إن وصل المستخدم للنهاية أثناء تحميل آخر.
@@ -84,7 +84,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
     void (items.length > 0 && app.hasMore[kind] ? app.loadMore(kind) : app.refreshCatalog());
   };
   const skeletons = (count: number) => (
-    <Skeletons count={count} columns={columns} color={colors.card} ratio={kind === 'channels' ? 1.1 : 0.67} />
+    <Skeletons count={count} columns={columns} color={colors.card} ratio={kind === 'channels' ? 1.1 : 2 / 3} />
   );
 
   const button = (label: string, onPress: () => void, active = false) => (
@@ -93,9 +93,9 @@ export function TVBrowse({ kind }: { kind: Kind }) {
       hasTVPreferredFocus={active && !query}
       accessibilityRole="button"
       onPress={onPress}
-      style={[s.button, { backgroundColor: active ? colors.primary : colors.card }]}
+      style={[s.button, { backgroundColor: active ? colors.secondary : 'transparent', borderColor: active ? colors.accent : colors.border, borderWidth: 1 }]}
     >
-      <Text numberOfLines={1} style={[s.text, { color: active ? colors.primaryForeground : colors.foreground }]}>{label}</Text>
+      <Text numberOfLines={1} style={[s.text, { color: active ? colors.primary : colors.foreground }]}>{label}</Text>
     </Pressable>
   );
 
@@ -195,8 +195,8 @@ const s = StyleSheet.create({
   root: { flex: 1, paddingHorizontal: 16 },
   header: { alignItems: 'center', gap: 12, marginBottom: 12 },
   title: { fontFamily: 'Inter_700Bold', fontSize: 22 },
-  input: { flex: 1, minHeight: 46, borderRadius: 12, paddingHorizontal: 14 },
+  input: { flex: 1, minHeight: 46, borderRadius: 8, paddingHorizontal: 14 },
   list: { gap: 8, padding: 4 },
-  button: { minHeight: 48, paddingHorizontal: 16, borderRadius: 12, justifyContent: 'center' },
+  button: { minHeight: 48, paddingHorizontal: 16, borderRadius: 8, justifyContent: 'center' },
   text: { fontFamily: 'Inter_600SemiBold', fontSize: 15, textAlign: 'center' },
 });

@@ -242,7 +242,7 @@ export default function MovieDetailScreen() {
             <Feather
               name="arrow-right"
               size={21}
-              color="#FFFFFF"
+              color="#070B14"
             />
           </Pressable>
 
@@ -250,7 +250,7 @@ export default function MovieDetailScreen() {
             <Feather
               name="film"
               size={13}
-              color="#FFFFFF"
+              color="#070B14"
             />
             <Text style={styles.heroBadgeText}>
               فيلم
@@ -353,7 +353,7 @@ export default function MovieDetailScreen() {
               {
                 backgroundColor: colors.primary,
                 borderColor: buttonFocused
-                  ? colors.foreground
+                  ? colors.primaryForeground
                   : colors.primary,
               },
               buttonFocused && styles.buttonFocused,
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
   },
 
   heroBadgeText: {
-    color: '#FFFFFF',
+    color: '#070B14',
     fontFamily: 'Inter_600SemiBold',
     fontSize: 11,
   },

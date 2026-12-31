@@ -412,7 +412,7 @@ export default function SettingsScreen() {
           <Feather
             name={demoMode ? 'tool' : 'check'}
             size={19}
-            color="#FFFFFF"
+            color="#070B14"
           />
         </View>
 

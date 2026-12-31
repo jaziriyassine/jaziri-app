@@ -1053,7 +1053,7 @@ export function VlcFallbackPlayer({
                   <Feather
                     name={paused ? 'play' : 'pause'}
                     size={25}
-                    color="#FFFFFF"
+                    color="#070B14"
                   />
                 </Pressable>
 

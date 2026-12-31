@@ -1,6 +1,7 @@
 import React, { forwardRef, useState } from 'react';
 import {
   Pressable,
+  StyleSheet,
   type PressableProps,
   type PressableStateCallbackType,
   type StyleProp,
@@ -35,12 +36,17 @@ export const FocusPressable = forwardRef<React.ComponentRef<typeof Pressable>, F
           setFocused(false);
           onBlur?.(event);
         }}
-        style={(state) => [
-          typeof style === 'function'
-            ? style({ ...state, focused })
-            : style,
-          focused && { borderWidth: 3, borderColor: colors.primary },
-        ]}
+        style={(state) => {
+          const base = StyleSheet.flatten(
+            typeof style === 'function' ? style({ ...state, focused }) : style,
+          );
+          // Reserve the ring width while idle so focusing never shifts layout.
+          return [
+            { borderWidth: 2, borderColor: 'transparent' },
+            base,
+            focused && { borderWidth: base?.borderWidth || 2, borderColor: colors.primary },
+          ];
+        }}
       />
     );
   },

@@ -88,7 +88,7 @@ export function PlayerOverlay({
           onPress={onToggleFullscreen}
           style={({ pressed }) => [
             styles.fullscreenSideButton,
-            fullscreenFocus.focused && [styles.focusedControl, { shadowColor: colors.primary }],
+            fullscreenFocus.focused && [styles.focusedControl, { borderColor: colors.primary }],
             pressed && styles.pressed,
           ]}
         >
@@ -106,7 +106,7 @@ export function PlayerOverlay({
             onPress={() => router.push('/guide')}
             style={({ pressed }) => [
               styles.smallButton,
-              guideFocus.focused && [styles.focusedControl, { shadowColor: colors.primary }],
+              guideFocus.focused && [styles.focusedControl, { borderColor: colors.primary }],
               pressed && styles.pressed,
             ]}
           >
@@ -124,7 +124,7 @@ export function PlayerOverlay({
             onPress={onRefresh}
             style={({ pressed }) => [
               styles.smallButton,
-              refreshFocus.focused && [styles.focusedControl, { shadowColor: colors.primary }],
+              refreshFocus.focused && [styles.focusedControl, { borderColor: colors.primary }],
               pressed && styles.pressed,
               refreshDisabled && styles.disabled,
             ]}
@@ -201,11 +201,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 12,
-    borderWidth: 2,
+    borderWidth: 1,
     alignItems: 'center',
     zIndex: 6,
   },
-  numberInputText: { fontFamily: 'Inter_700Bold', fontSize: 20, letterSpacing: 2 },
-  focusedControl: { transform: [{ scale: 1.08 }], shadowOpacity: 0.55, shadowRadius: 9, shadowOffset: { width: 0, height: 0 }, elevation: 9 },
+  numberInputText: { fontFamily: 'Inter_700Bold', fontSize: 20, fontVariant: ['tabular-nums'] },
+  focusedControl: { borderWidth: 2 },
   pressed: { opacity: 0.72 },
 });

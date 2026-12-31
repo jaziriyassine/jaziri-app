@@ -329,12 +329,12 @@ export default function SeriesIndexerScreen() {
               ]}
             >
               {running ? (
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color="#070B14" />
               ) : (
                 <Feather
                   name="play"
                   size={18}
-                  color="#FFFFFF"
+                  color="#070B14"
                 />
               )}
 
@@ -525,7 +525,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   buttonText: {
-    color: '#FFFFFF',
+    color: '#070B14',
     fontFamily: 'Inter_700Bold',
     fontSize: 14,
   },

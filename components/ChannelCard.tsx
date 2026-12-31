@@ -40,11 +40,7 @@ export function ChannelCard({
 
   const favorite = isFavorite('channel', channel.id);
 
-  const {
-    focused,
-    onFocus,
-    onBlur,
-  } = useFocusHighlight();
+  const { focused, onFocus, onBlur } = useFocusHighlight();
 
   const isGrid = variant === 'grid';
 
@@ -76,12 +72,7 @@ export function ChannelCard({
             ? colors.primary
             : colors.border,
         },
-        focused && [
-          styles.focused,
-          {
-            shadowColor: colors.primary,
-          },
-        ],
+        focused && styles.focused,
         pressed && styles.pressed,
       ]}
     >
@@ -193,26 +184,16 @@ export function ChannelCard({
         style={[
           styles.live,
           isGrid && styles.gridLive,
-          { backgroundColor: colors.accent },
+          { borderColor: colors.border },
         ]}
       >
-        <View style={styles.liveDot} />
+        <View style={[styles.liveDot, { backgroundColor: colors.live }]} />
 
-        <Text style={styles.liveText}>
+        <Text style={[styles.liveText, { color: colors.mutedForeground }]}>
           مباشر
         </Text>
       </View>
 
-      {/* Focus indicator */}
-      {focused && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.focusIndicator,
-            { backgroundColor: colors.primary },
-          ]}
-        />
-      )}
     </Pressable>
   );
 }
@@ -238,36 +219,15 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 160,
     borderRadius: 12,
-    paddingTop: 18,
+    paddingTop: 8,
     paddingBottom: 13,
-    paddingHorizontal: 10,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 10,
   },
 
-  focused: {
-    borderWidth: 2,
-    transform: [{ scale: 1.035 }],
-    shadowOpacity: 0.35,
-    shadowRadius: 10,
-    shadowOffset: {
-      width: 0,
-      height: 0,
-    },
-    elevation: 9,
-    zIndex: 2,
-  },
-
-  focusIndicator: {
-    position: 'absolute',
-    right: 0,
-    top: 14,
-    bottom: 14,
-    width: 3,
-    borderTopLeftRadius: 4,
-    borderBottomLeftRadius: 4,
-  },
+  focused: { transform: [{ scale: 1.03 }], zIndex: 2 },
 
   logoContainer: {
     alignItems: 'center',
@@ -279,15 +239,10 @@ const styles = StyleSheet.create({
   listLogo: {
     width: 52,
     height: 52,
-    borderRadius: 15,
+    borderRadius: 8,
   },
 
-  gridLogo: {
-    width: 76,
-    height: 76,
-    borderRadius: 20,
-    padding: 5,
-  },
+  gridLogo: { width: '100%', aspectRatio: 16 / 9, borderRadius: 6, padding: 8 },
 
   image: {
     width: '100%',
@@ -355,7 +310,8 @@ const styles = StyleSheet.create({
   },
 
   live: {
-    borderRadius: 99,
+    borderWidth: 1,
+    borderRadius: 4,
     paddingHorizontal: 9,
     paddingVertical: 6,
     flexDirection: 'row-reverse',
@@ -372,13 +328,11 @@ const styles = StyleSheet.create({
     width: 5,
     height: 5,
     borderRadius: 3,
-    backgroundColor: '#FFFFFF',
   },
 
   liveText: {
-    color: '#FFFFFF',
     fontFamily: 'Inter_600SemiBold',
-    fontSize: 9,
+    fontSize: 10,
   },
 
   pressed: {
