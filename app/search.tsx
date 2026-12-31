@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, FlatList, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChannelCard } from '@/components/ChannelCard';
+import { AppSidebar } from '@/components/AppSidebar';
 import { MediaCard } from '@/components/MediaCard';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
@@ -18,6 +19,7 @@ type ResultRow =
 export default function SearchScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { channels, movies, series } = useApp();
   const [query, setQuery] = useState('');
 
@@ -51,15 +53,19 @@ export default function SearchScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top, paddingLeft: (Platform.isTV || width >= 900) ? 190 : 0 }]}>
+      <AppSidebar active="search" />
       <View style={styles.top}>
         <Pressable onPress={() => router.back()} style={[styles.back, { backgroundColor: colors.card }]}>
           <Feather name="arrow-right" size={21} color={colors.foreground} />
         </Pressable>
-        <Text style={[styles.title, { color: colors.foreground }]}>بحث شامل</Text>
+        <View style={styles.headingCopy}>
+          <Text style={[styles.eyebrow, { color: colors.primary }]}>JAZIRI IPTV / DISCOVER</Text>
+          <Text style={[styles.title, { color: colors.foreground }]}>بحث شامل</Text>
+        </View>
       </View>
 
-      <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}>
+      <View style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border, marginHorizontal: width >= 700 ? 28 : 16 }]}>
         <Feather name="search" size={17} color={colors.mutedForeground} />
         <TextInput
           autoFocus
@@ -114,13 +120,15 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  top: { paddingHorizontal: 20, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  back: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  top: { paddingHorizontal: 24, paddingVertical: 18, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  headingCopy: { gap: 3 },
+  eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.5 },
+  back: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   title: { fontFamily: 'Inter_700Bold', fontSize: 22, color: '#fff' },
-  search: { marginHorizontal: 20, height: 47, borderRadius: 14, borderWidth: 1, paddingHorizontal: 13, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
+  search: { height: 52, borderRadius: 16, borderWidth: 1, paddingHorizontal: 13, flexDirection: 'row-reverse', alignItems: 'center', gap: 8 },
   input: { flex: 1, textAlign: 'right', fontFamily: 'Inter_400Regular', fontSize: 13 },
   resultCount: { marginHorizontal: 22, marginTop: 10, fontFamily: 'Inter_500Medium', fontSize: 10, textAlign: 'right' },
-  mediaRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 14, padding: 14, backgroundColor: '#151A3A', gap: 10 },
+  mediaRow: { flexDirection: 'row-reverse', alignItems: 'center', justifyContent: 'space-between', borderRadius: 16, padding: 16, backgroundColor: '#0C1729', borderWidth: 1, borderColor: '#26344D', gap: 10 },
   mediaRowInfo: { flex: 1, alignItems: 'flex-end', gap: 3 },
   mediaTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 14, textAlign: 'right' },
   mediaGenre: { fontFamily: 'Inter_400Regular', fontSize: 11, textAlign: 'right' },

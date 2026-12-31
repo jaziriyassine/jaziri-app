@@ -73,6 +73,15 @@ function RootLayoutNav() {
       <Stack.Screen name="match-day" />
       <Stack.Screen name="settings" />
 
+      {/* JAZIRI Control Center - protected by Firebase admin custom claims */}
+      <Stack.Screen
+        name="admin/index"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+
       {/* صفحة فهرسة المسلسلات للمدير */}
       <Stack.Screen
         name="admin/series-indexer"

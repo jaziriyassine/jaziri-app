@@ -13,6 +13,7 @@ const ITEMS = [
   { key: 'movies', label: 'Movies', icon: 'film' as const, route: '/movies' },
   { key: 'series', label: 'TV Series', icon: 'monitor' as const, route: '/series' },
   { key: 'match-day', label: 'Sports', icon: 'activity' as const, route: '/match-day' },
+  { key: 'guide', label: 'TV Guide', icon: 'calendar' as const, route: '/guide' },
 ];
 
 function SidebarItem({ item, selected }: { item: typeof ITEMS[number]; selected: boolean }) {
@@ -74,15 +75,15 @@ export function AppSidebar({ active }: Props) {
 }
 
 const styles = StyleSheet.create({
-  rail: { position: 'absolute', zIndex: 50, left: 20, top: 24, bottom: 24, width: 164, borderRadius: 10, borderWidth: 1, padding: 12, overflow: 'hidden' },
+  rail: { position: 'absolute', zIndex: 50, left: 20, top: 20, bottom: 20, width: 164, borderRadius: 18, borderWidth: 1, padding: 12, overflow: 'hidden' },
   brand: { height: 104, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  brandMark: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  brandMark: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   brandText: { color: '#ECEAE4', fontFamily: 'Inter_700Bold', fontSize: 14, letterSpacing: 2 },
   brandSub: { color: '#9AA5B8', fontFamily: 'Inter_500Medium', fontSize: 9, letterSpacing: 3 },
   search: { height: 42, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, marginBottom: 12 },
   items: { gap: 7 },
-  item: { minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
-  selected: { backgroundColor: '#121B2E', borderLeftColor: '#D4AF37', borderLeftWidth: 2 },
+  item: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
+  selected: { backgroundColor: '#172238', borderLeftColor: '#D4AF37', borderLeftWidth: 3 },
   navText: { color: '#9AA5B8', fontFamily: 'Inter_500Medium', fontSize: 12 },
   selectedText: { color: '#ECEAE4', fontFamily: 'Inter_700Bold' },
   bottom: { marginTop: 'auto', gap: 12 },

@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Animated, FlatList, Platform, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ChannelCard } from '@/components/ChannelCard';
+import { AppSidebar } from '@/components/AppSidebar';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
 import { MediaCard } from '@/components/MediaCard';
 import { useApp } from '@/context/AppContext';
@@ -48,6 +49,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
   );
 
   const wide = width >= 700;
+  const tvLayout = Platform.isTV || width >= 900;
   const side = wide ? Math.min(240, width * 0.22) : 0;
   const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 204 : 166)));
   const rtl = language === 'ar';
@@ -100,9 +102,14 @@ export function TVBrowse({ kind }: { kind: Kind }) {
   );
 
   return (
-    <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + 16 }]}>
+    <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + 16, paddingLeft: tvLayout ? 190 : 16 }]}>
+      <AppSidebar active={kind === 'channels' ? 'channels' : kind} />
       <View style={[s.header, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
-        <Text style={[s.title, { color: colors.foreground }]}>{t(TITLES[kind])}</Text>
+        <View style={[s.headingCopy, { alignItems: rtl ? 'flex-end' : 'flex-start' }]}>
+          <Text style={[s.eyebrow, { color: colors.primary }]}>JAZIRI IPTV / {kind.toUpperCase()}</Text>
+          <Text style={[s.title, { color: colors.foreground }]}>{t(TITLES[kind])}</Text>
+          <Text style={[s.count, { color: colors.mutedForeground }]}>{filtered.length} {rtl ? 'عنصر' : 'items'}{app.hasMore[kind] ? '+' : ''}</Text>
+        </View>
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -192,11 +199,14 @@ function Skeletons({ count, columns, color, ratio }: { count: number; columns: n
 }
 
 const s = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 16 },
-  header: { alignItems: 'center', gap: 12, marginBottom: 12 },
-  title: { fontFamily: 'Inter_700Bold', fontSize: 22 },
-  input: { flex: 1, minHeight: 46, borderRadius: 8, paddingHorizontal: 14 },
-  list: { gap: 8, padding: 4 },
-  button: { minHeight: 48, paddingHorizontal: 16, borderRadius: 8, justifyContent: 'center' },
+  root: { flex: 1, paddingRight: 20 },
+  header: { alignItems: 'center', gap: 14, marginBottom: 18, paddingHorizontal: 4 },
+  headingCopy: { gap: 3, minWidth: 120 },
+  eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.5 },
+  title: { fontFamily: 'Inter_700Bold', fontSize: 23 },
+  count: { fontFamily: 'Inter_400Regular', fontSize: 10 },
+  input: { flex: 1, minHeight: 48, borderRadius: 13, paddingHorizontal: 16, borderWidth: 1, borderColor: '#26344D' },
+  list: { gap: 9, padding: 6 },
+  button: { minHeight: 44, paddingHorizontal: 16, borderRadius: 12, justifyContent: 'center' },
   text: { fontFamily: 'Inter_600SemiBold', fontSize: 15, textAlign: 'center' },
 });

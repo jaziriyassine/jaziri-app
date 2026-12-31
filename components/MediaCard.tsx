@@ -157,14 +157,14 @@ const styles = StyleSheet.create({
     gap: 8,
     borderWidth: 2,
     borderColor: 'transparent',
-    borderRadius: 8,
-    paddingBottom: 5,
+    borderRadius: 14,
+    paddingBottom: 7,
   },
 
   focused: { transform: [{ scale: 1.05 }], zIndex: 2 },
 
   posterWrap: {
-    borderRadius: 6,
+    borderRadius: 11,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
@@ -194,6 +194,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: 'Inter_600SemiBold',
     fontSize: 13,
+    lineHeight: 18,
     textAlign: 'auto',
   },
 

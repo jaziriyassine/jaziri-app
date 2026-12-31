@@ -1,13 +1,16 @@
 
 import React, { useEffect, useState } from 'react';
 import {
+  Platform,
   Alert,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
+import { AppSidebar } from '@/components/AppSidebar';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -183,6 +186,7 @@ function OptionButton({
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
   const {
     session,
@@ -310,17 +314,16 @@ export default function SettingsScreen() {
   const sideAlignment = isRTL ? 'flex-end' : 'flex-start';
 
   return (
-    <ScrollView
-      style={[
-        styles.root,
-        { backgroundColor: colors.background },
-      ]}
-      contentContainerStyle={{
-        paddingTop: insets.top + 12,
-        paddingBottom: insets.bottom + 30,
-        paddingHorizontal: 20,
-      }}
-    >
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      <AppSidebar active="settings" />
+      <ScrollView
+        contentContainerStyle={{
+          paddingTop: insets.top + 12,
+          paddingBottom: insets.bottom + 30,
+          paddingHorizontal: 20,
+          paddingLeft: (Platform.isTV || width >= 900) ? 210 : 20,
+        }}
+      >
       {/* Header */}
       <View
         style={[
@@ -785,6 +788,30 @@ export default function SettingsScreen() {
         )}
       </View>
 
+      {/* Admin Control Center */}
+      <Text
+        style={[styles.section, { color: colors.foreground, textAlign }]}
+      >
+        JAZIRI CONTROL CENTER
+      </Text>
+      <Pressable
+        focusable
+        accessibilityRole="button"
+        onPress={() => router.push('/admin')}
+        style={({ pressed, focused }) => [
+          styles.link,
+          { backgroundColor: colors.card, borderColor: focused ? colors.primary : colors.border, flexDirection: rowDirection },
+          pressed && styles.pressed,
+        ]}
+      >
+        <Feather name="shield" size={18} color={colors.primary} />
+        <View style={{ flex: 1, alignItems: sideAlignment, gap: 3 }}>
+          <Text style={[styles.linkText, { color: colors.foreground }]}>لوحة تحكم الإدارة</Text>
+          <Text style={[styles.settingHint, { color: colors.mutedForeground, textAlign }]}>تتطلب حساب مدير موثّقاً عبر Firebase</Text>
+        </View>
+        <Feather name={isRTL ? 'chevron-left' : 'chevron-right'} size={17} color={colors.primary} />
+      </Pressable>
+
       {/* Sign out */}
       <Pressable
         focusable
@@ -816,7 +843,8 @@ export default function SettingsScreen() {
           {t('sign_out')}
         </Text>
       </Pressable>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 

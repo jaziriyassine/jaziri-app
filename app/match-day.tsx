@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Platform,
   ActivityIndicator,
   Alert,
   RefreshControl,
@@ -7,8 +8,10 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
+import { AppSidebar } from '@/components/AppSidebar';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -239,6 +242,7 @@ function MatchCard({
 export default function MatchDayScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const { t } = useLanguage();
 
   const {
@@ -378,9 +382,11 @@ export default function MatchDayScreen() {
         {
           backgroundColor: colors.background,
           paddingTop: insets.top,
+          paddingLeft: (Platform.isTV || width >= 900) ? 190 : 0,
         },
       ]}
     >
+      <AppSidebar active="match-day" />
       <View style={styles.header}>
         <Pressable
           focusable

@@ -8,14 +8,17 @@ import React, {
 } from 'react';
 
 import {
+  Platform,
   ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
   View,
   ViewToken,
+  useWindowDimensions,
 } from 'react-native';
 import { FocusPressable as Pressable } from '@/components/FocusPressable';
+import { AppSidebar } from '@/components/AppSidebar';
 
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -352,6 +355,7 @@ function GuideChannelRow({
 export default function GuideScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
 
   const { t } = useLanguage();
   const { channels } = useApp();
@@ -450,9 +454,11 @@ export default function GuideScreen() {
         {
           backgroundColor: colors.background,
           paddingTop: insets.top,
+          paddingLeft: (Platform.isTV || width >= 900) ? 190 : 0,
         },
       ]}
     >
+      <AppSidebar active="guide" />
       {/* Header */}
       <View style={styles.top}>
         <Pressable
