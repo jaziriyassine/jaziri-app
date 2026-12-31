@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, Linking, useWindowDimensions } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, View, Linking, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { readItem } from '@/data/firebase';
 import { Feather } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -15,10 +15,19 @@ import { useGlobalRemoteShortcuts } from '@/utils/tv/useGlobalRemoteShortcuts';
 
 type Icon = React.ComponentProps<typeof Feather>['name'];
 type Panel = 'favorites' | 'history' | null;
+
+// استبدل الملفات في assets/images/home بصورك (نفس الأسماء) لتغيير البطاقات والخلفية.
+const ART = {
+  tv: { color: require('@/assets/images/home/live.jpg'), gray: require('@/assets/images/home/live-gray.jpg') },
+  film: { color: require('@/assets/images/home/movies.jpg'), gray: require('@/assets/images/home/movies-gray.jpg') },
+  layers: { color: require('@/assets/images/home/series.jpg'), gray: require('@/assets/images/home/series-gray.jpg') },
+  calendar: { color: require('@/assets/images/home/match.jpg'), gray: require('@/assets/images/home/match-gray.jpg') },
+  star: { color: require('@/assets/images/home/favorites.jpg'), gray: require('@/assets/images/home/favorites-gray.jpg') },
+};
 const RED = '#D4AF37';
 
-function Focusable({ style, onPress, children, label, preferred }: {
-  style: object | object[]; onPress: () => void; children: React.ReactNode; label: string; preferred?: boolean;
+function Focusable({ style, onPress, children, label, preferred, onActive }: {
+  style: object | object[]; onPress: () => void; children: React.ReactNode; label: string; preferred?: boolean; onActive?: () => void;
 }) {
   const [focused, setFocused] = useState(false);
   return (
@@ -27,7 +36,7 @@ function Focusable({ style, onPress, children, label, preferred }: {
       hasTVPreferredFocus={preferred}
       accessibilityRole="button"
       accessibilityLabel={label}
-      onFocus={() => setFocused(true)}
+      onFocus={() => { setFocused(true); onActive?.(); }}
       onBlur={() => setFocused(false)}
       onPress={onPress}
       style={({ pressed }) => [style, focused && styles.focused, pressed && styles.pressed]}
@@ -46,6 +55,7 @@ export default function HomeScreen() {
   const { session, booting, channels, movies, series, loading, loadingMore, lastError, refreshCatalog } = useApp();
   const { continueWatching, favorites } = useLibrary();
   const [panel, setPanel] = useState<Panel>(null);
+  const [active, setActive] = useState<keyof typeof ART>('tv');
   const [now, setNow] = useState(() => new Date());
 
   const [update, setUpdate] = useState<{ version: string; url: string } | null>(null);
@@ -90,12 +100,12 @@ export default function HomeScreen() {
   const expiry = session?.expiryDate ? new Date(session.expiryDate) : null;
   const days = expiry ? Math.max(0, Math.ceil((expiry.getTime() - now.getTime()) / 86400000)) : null;
 
-  const tiles: { label: string; icon: Icon; colors: [string, string]; tint: string; go: () => void }[] = [
-    { label: L('البث المباشر', 'Live TV'), icon: 'tv', colors: ['#B0121F', '#4A070F'], tint: '#FFFFFF', go: () => router.push('/channels') },
-    { label: L('الأفلام', 'Movies'), icon: 'film', colors: ['#47218A', '#20103F'], tint: '#D9A8FF', go: () => router.push('/movies') },
-    { label: L('المسلسلات', 'Series'), icon: 'layers', colors: ['#103A80', '#0A1D42'], tint: '#8FD0FF', go: () => router.push('/series') },
-    { label: L('مباريات اليوم', 'Match Day'), icon: 'calendar', colors: ['#87490B', '#3A1F05'], tint: '#FFB861', go: () => router.push('/match-day') },
-    { label: L('المفضلة', 'Favorites'), icon: 'star', colors: ['#7A134A', '#350820'], tint: '#FF8CC6', go: () => toggle('favorites') },
+  const tiles: { label: string; icon: Icon; go: () => void }[] = [
+    { label: L('البث المباشر', 'Live TV'), icon: 'tv', go: () => router.push('/channels') },
+    { label: L('الأفلام', 'Movies'), icon: 'film', go: () => router.push('/movies') },
+    { label: L('المسلسلات', 'Series'), icon: 'layers', go: () => router.push('/series') },
+    { label: L('مباريات اليوم', 'Match Day'), icon: 'calendar', go: () => router.push('/match-day') },
+    { label: L('المفضلة', 'Favorites'), icon: 'star', go: () => toggle('favorites') },
   ];
 
   const tools: { label: string; icon: Icon; go: () => void }[] = [
@@ -132,46 +142,37 @@ export default function HomeScreen() {
       }));
 
   return (
-    <LinearGradient colors={['#2A0F2B', '#0D1130', '#080B1C']} start={{ x: 0, y: 0 }} end={{ x: 0.8, y: 1 }} style={styles.root}>
+    <View style={styles.root}>
+      <Image source={ART[active].color} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={6} transition={250} />
+      <View pointerEvents="none" style={styles.shade} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.content, { paddingHorizontal: 48 * s + insets.left, paddingTop: 28 * s + insets.top, paddingBottom: 20 * s + insets.bottom, gap: 22 * s }]}
       >
         <View style={[styles.between, { flexDirection: row }]}>
-          <BrandMark />
+          <BrandMark large />
           <View style={[styles.inline, { flexDirection: row }]}>
-            <Text style={[styles.clock, { fontSize: 24 * s }]}>{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</Text>
-            <View style={styles.divider} />
-            <Text style={[styles.dim, { fontSize: 15 * s }]}>{now.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</Text>
-          </View>
-          <View style={[styles.inline, { flexDirection: row }]}>
-            {([['search', L('بحث', 'Search'), '/search'], ['settings', L('الإعدادات', 'Settings'), '/settings']] as const).map(([icon, label, route]) => (
-              <Focusable key={icon} label={label} onPress={() => router.push(route)} style={[styles.round, { width: 46 * s, height: 46 * s }]}>
-                <Feather name={icon} size={20 * s} color="#FFF" />
+            {([...tools, { label: L('خروج', 'Exit'), icon: 'power' as Icon, go: () => BackHandler.exitApp() }]).map((tool) => (
+              <Focusable key={tool.icon} label={tool.label} onPress={tool.go} style={[styles.round, { width: 46 * s, height: 46 * s }]}>
+                <Feather name={tool.icon} size={22 * s} color="#ECEAE4" />
               </Focusable>
             ))}
           </View>
         </View>
 
-        <View style={[styles.grid, { flexDirection: row, gap: 16 * s }]}>
-          {tiles.map((tile, index) => (
-            <Focusable key={tile.icon} label={tile.label} preferred={index === 0} onPress={tile.go} style={[styles.tile, { height: 225 * s }]}>
-              <LinearGradient colors={tile.colors} style={[styles.tileFill, { gap: 22 * s }]}>
-                <Feather name={tile.icon} size={64 * s} color={tile.tint} />
-                <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tileText, { fontSize: 22 * s }]}>{tile.label}</Text>
-                <View style={styles.wave} />
-              </LinearGradient>
-            </Focusable>
-          ))}
-        </View>
-
-        <View style={[styles.grid, { flexDirection: row, gap: 14 * s }]}>
-          {tools.map((tool) => (
-            <Focusable key={tool.icon} label={tool.label} onPress={tool.go} style={[styles.tool, { height: 56 * s, flexDirection: row }]}>
-              <Feather name={tool.icon} size={19 * s} color="#FFF" />
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.toolText, { fontSize: 14 * s }]}>{tool.label}</Text>
-            </Focusable>
-          ))}
+        <View style={{ flexDirection: row, gap: 18 * s, marginTop: 'auto', paddingVertical: 14 * s }}>
+          {tiles.map((tile, index) => {
+            const key = tile.icon as keyof typeof ART;
+            return (
+              <Focusable key={key} label={tile.label} preferred={index === 0} onActive={() => setActive(key)} onPress={tile.go}
+                style={[styles.tile, { height: 270 * s }]}>
+                <Image source={ART[key][active === key ? 'color' : 'gray']} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <View style={styles.caption}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.tileText, { fontSize: 18 * s }]}>{tile.label}</Text>
+                </View>
+              </Focusable>
+            );
+          })}
         </View>
 
         {panel ? (
@@ -197,6 +198,7 @@ export default function HomeScreen() {
         ) : null}
 
         <View style={[styles.footer, { flexDirection: row }]}>
+          <Text style={[styles.clock, { fontSize: 16 * s }]}>{now.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</Text>
           <View style={[styles.license, { flexDirection: row }]}>
             <Feather name="check-circle" size={16} color="#2ED47A" />
             <Text style={styles.dim}>{L('الاشتراك:', 'License:')} <Text style={styles.active}>{L('مفعل', 'Active')}</Text></Text>
@@ -207,32 +209,32 @@ export default function HomeScreen() {
           {loadingMore ? <ActivityIndicator size="small" color={RED} /> : null}
         </View>
       </ScrollView>
-    </LinearGradient>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  content: { flexGrow: 1, justifyContent: 'center' },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, backgroundColor: '#080B1C' },
+  root: { flex: 1, backgroundColor: '#070B14' },
+  content: { flexGrow: 1 },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, backgroundColor: '#070B14' },
   between: { alignItems: 'center', justifyContent: 'space-between' },
   inline: { alignItems: 'center', gap: 12 },
-  clock: { color: '#FFF', fontFamily: 'Inter_700Bold' },
-  dim: { color: '#AEB4C8', fontFamily: 'Inter_400Regular', fontSize: 14 },
-  divider: { width: 1, height: 24, backgroundColor: '#3A405C' },
-  round: { borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1C2142', borderWidth: 2, borderColor: 'transparent' },
+  clock: { color: '#ECEAE4', fontFamily: 'Inter_700Bold', fontVariant: ['tabular-nums'] },
+  dim: { color: '#9AA5B8', fontFamily: 'Inter_400Regular', fontSize: 14 },
+  divider: { width: 1, height: 24, backgroundColor: '#222D43' },
+  round: { borderRadius: 99, alignItems: 'center', justifyContent: 'center', backgroundColor: '#121B2E', borderWidth: 2, borderColor: 'transparent' },
   grid: { alignItems: 'stretch' },
-  tile: { flex: 1, borderRadius: 18, borderWidth: 3, borderColor: 'rgba(255,255,255,0.14)', overflow: 'hidden' },
-  tileFill: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  tile: { flex: 1, justifyContent: 'flex-end', borderRadius: 18, borderWidth: 2, borderColor: 'transparent', overflow: 'hidden', backgroundColor: '#0C1322' },
+  caption: { backgroundColor: 'rgba(7,11,20,0.7)', paddingVertical: 12, alignItems: 'center' },
+  shade: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(7,11,20,0.68)' },
   tileText: { color: '#FFF', fontFamily: 'Inter_700Bold' },
-  wave: { position: 'absolute', bottom: -38, left: -30, right: -30, height: 76, borderRadius: 120, borderTopWidth: 2, borderColor: 'rgba(255,255,255,0.18)', transform: [{ rotate: '-7deg' }] },
-  tool: { flex: 1, borderRadius: 12, borderWidth: 2, borderColor: '#2A3052', backgroundColor: '#14193A', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 6 },
+  tool: { flex: 1, borderRadius: 8, borderWidth: 2, borderColor: '#222D43', backgroundColor: '#0C1322', alignItems: 'center', justifyContent: 'center', gap: 9, paddingHorizontal: 6 },
   toolText: { color: '#FFF', fontFamily: 'Inter_600SemiBold', fontSize: 13, flexShrink: 1 },
-  entry: { minHeight: 52, maxWidth: 240, padding: 12, borderRadius: 12, borderWidth: 2, borderColor: '#2A3052', backgroundColor: '#14193A', justifyContent: 'center' },
-  footer: { alignItems: 'center', gap: 18, borderTopWidth: 1, borderTopColor: '#2A3052', paddingTop: 14 },
+  entry: { minHeight: 52, maxWidth: 240, padding: 12, borderRadius: 8, borderWidth: 2, borderColor: '#222D43', backgroundColor: '#0C1322', justifyContent: 'center' },
+  footer: { alignItems: 'center', gap: 18, borderTopWidth: 1, borderTopColor: '#222D43', paddingTop: 14 },
   license: { alignItems: 'center', gap: 7, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 99, borderWidth: 1, borderColor: '#1F7A4A' },
   active: { color: '#2ED47A', fontFamily: 'Inter_700Bold' },
-  focused: { borderColor: RED, transform: [{ scale: 1.04 }], shadowColor: RED, shadowOpacity: 0.9, shadowRadius: 14, elevation: 10 },
+  focused: { borderColor: RED, borderWidth: 3, transform: [{ scale: 1.08 }], zIndex: 2 },
   pressed: { opacity: 0.82 },
 });
 
