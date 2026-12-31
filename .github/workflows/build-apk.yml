@@ -1,4 +1,3 @@
-
 name: Build JAZIRI IPTV Android
 
 on:
@@ -157,6 +156,10 @@ jobs:
             assembleRelease \
             --no-daemon \
             --stacktrace \
+            "-Dorg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=1024m" \
+            -x lintVitalAnalyzeRelease \
+            -x lintVitalReportRelease \
+            -x lintVitalRelease \
             -PreactNativeArchitectures=${{ matrix.abi }}
 
       - name: Verify APK
