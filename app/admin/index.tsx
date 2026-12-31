@@ -112,7 +112,7 @@ export default function AdminDashboardScreen() {
           <Text style={[styles.bannerTitle, { color: colors.foreground }]}>جلسة مدير موثّقة</Text>
           <Text style={[styles.bannerSub, { color: colors.mutedForeground }]}>تم التحقق من Firebase Custom Claim: admin=true</Text>
         </View>
-        <Feather name="shield-check" size={22} color="#5AC99B" />
+        <Feather name="shield" size={22} color="#5AC99B" />
       </View>
 
       <Text style={[styles.sectionTitle, { color: colors.foreground }]}>نظرة عامة على المكتبة</Text>
