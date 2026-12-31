@@ -329,6 +329,32 @@ export async function readLazyCatalogStats(): Promise<LazyCatalogStats> {
   };
 }
 
+/** ترتيب مطابق لـ orderBy=$key في Firebase: الأرقام أولاً ثم النصوص. */
+function mediaKeySort(keys: string[]): string[] {
+  const isInt = (key: string) =>
+    /^-?(0|[1-9]\d*)$/.test(key) && Math.abs(Number(key)) <= 2147483647;
+
+  return [...keys].sort((a, b) => {
+    if (isInt(a) && isInt(b)) return Number(a) - Number(b);
+    if (isInt(a) !== isInt(b)) return isInt(a) ? -1 : 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
+/** إعادة المحاولة عند انقطاع مؤقت حتى لا يسقط عنصر من القائمة. */
+async function getMediaItem(
+  path: string,
+): Promise<Record<string, unknown> | null> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await databaseGet<Record<string, unknown> | null>(path);
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 700 * (attempt + 1)));
+    }
+  }
+  return null;
+}
+
 /**
  * تحميل صفحة من القنوات داخل فئة واحدة.
  */
@@ -457,7 +483,7 @@ export async function readLazyMedia(
       },
     );
 
-    ids = firebaseKeySort(
+    ids = mediaKeySort(
       Object.keys(idsPayload ?? {}).filter(
         (id) => idsPayload?.[id] === true,
       ),
@@ -476,16 +502,12 @@ export async function readLazyMedia(
     16,
     async (id) => {
       if (collection === 'series') {
-        const info = await databaseGet<
-          Record<string, unknown> | null
-        >(`${path}/${id}/info`).catch(() => null);
+        const info = await getMediaItem(`${path}/${id}/info`);
 
         return info ? { id, info } : null;
       }
 
-      const item = await databaseGet<
-        Record<string, unknown> | null
-      >(`${path}/${id}`).catch(() => null);
+      const item = await getMediaItem(`${path}/${id}`);
 
       return item ? { id, ...item } : null;
     },

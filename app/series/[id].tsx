@@ -1,5 +1,7 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { readWatched } from '@/utils/watched';
 import {
   ActivityIndicator,
   ScrollView,
@@ -161,6 +163,13 @@ export default function SeriesDetailScreen() {
   const [season, setSeason] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [watched, setWatched] = useState<string[]>([]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void readWatched().then(setWatched);
+    }, [])
+  );
 
   const loadSeries = useCallback(async () => {
     setLoading(true);
@@ -503,11 +512,26 @@ export default function SeriesDetailScreen() {
           {selected?.episodes.length ? (
             <View style={styles.episodes}>
               {selected.episodes.map((episode) => (
-                <EpisodeCard
-                  key={episode.id}
-                  episode={episode}
-                  onPress={() => playEpisode(episode)}
-                />
+                <View key={episode.id}>
+                  <EpisodeCard
+                    episode={episode}
+                    onPress={() => playEpisode(episode)}
+                  />
+                  {(() => {
+                    const key = `${series?.id}:${episode.id}`;
+                    if (watched.includes(key)) {
+                      return <Text style={{ color: colors.primary }}>✓ تمت المشاهدة</Text>;
+                    }
+                    const item = getContinueWatching(key);
+                    if (!item?.durationSeconds) return null;
+                    const percent = Math.min(100, (item.positionSeconds / item.durationSeconds) * 100);
+                    return (
+                      <View style={{ height: 3, backgroundColor: colors.border }}>
+                        <View style={{ height: 3, width: `${percent}%`, backgroundColor: colors.primary }} />
+                      </View>
+                    );
+                  })()}
+                </View>
               ))}
             </View>
           ) : (

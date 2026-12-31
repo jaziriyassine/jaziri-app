@@ -18,6 +18,7 @@ import { usePlayerInput } from './PlayerInput';
 import { usePlayerProgress } from './PlayerProgress';
 import { onRemoteKey } from '@/utils/tv/InputManager';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
+import { NextEpisode } from './NextEpisode';
 
 import {
   refreshMovieSource,
@@ -1002,7 +1003,16 @@ export default function PlayerScreen() {
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
           onFallback={handleVlcFallback}
+          showSkipIntro={params.kind === 'episode'}
         />
+        {params.kind === 'episode' && params.seriesId && params.episodeId ? (
+          <NextEpisode
+            key={params.episodeId}
+            seriesId={String(params.seriesId)}
+            episodeId={String(params.episodeId)}
+            {...vlcProgress}
+          />
+        ) : null}
         {pendingDigits ? (
           <Text style={{ position: 'absolute', top: 28, right: 36, color: '#FFFFFF', fontSize: 44, fontWeight: '700' }}>
             {pendingDigits}

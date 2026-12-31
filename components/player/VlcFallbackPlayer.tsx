@@ -35,6 +35,7 @@ export type VlcFallbackPlayerProps = {
   source: string;
   title?: string;
   onExit: () => boolean | void;
+  showSkipIntro?: boolean;
   headers?: Record<string, string>;
   isLive: boolean;
   autoRestartEnabled: boolean;
@@ -104,6 +105,7 @@ export function VlcFallbackPlayer({
   source,
   title,
   onExit,
+  showSkipIntro,
   headers,
   isLive,
   autoRestartEnabled,
@@ -979,6 +981,13 @@ export function VlcFallbackPlayer({
         onPress={showControls}
         accessible={false}
       />
+
+      {showSkipIntro && !isLive && currentTime > 5 && currentTime < 180 && duration > 300 ? (
+        <Pressable focusable onPress={() => seekBy(85)}
+          style={{ position: 'absolute', left: 30, bottom: 130, zIndex: 20, backgroundColor: '#333', padding: 12, borderRadius: 8 }}>
+          <Text style={{ color: '#fff' }}>تخطي المقدمة</Text>
+        </Pressable>
+      ) : null}
 
       {controlsVisible ? (
         <>

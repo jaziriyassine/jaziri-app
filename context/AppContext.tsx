@@ -186,6 +186,25 @@ export function AppProvider({
   const sessionAliveRef = useRef(false);
   const autoFailuresRef = useRef({ channels: 0, movies: 0, series: 0 });
 
+  // مزامنة الأفلام والمسلسلات الصامتة.
+  const moviesRef = useRef(movies);
+  const seriesRef = useRef(series);
+  const cursorsRef = useRef(cursors);
+  moviesRef.current = movies;
+  seriesRef.current = series;
+  cursorsRef.current = cursors;
+  // رقم الجيل الذي تعمل فيه المزامنة الحالية (null = لا توجد).
+  const mediaSyncRef = useRef<{ movies: number | null; series: number | null }>({
+    movies: null,
+    series: null,
+  });
+  // نسخة جديدة تُبنى في الخفاء أثناء تحديث مكتبة معروضة مسبقاً.
+  const rebuildRef = useRef<{ movies: Movie[] | null; series: Series[] | null }>({
+    movies: null,
+    series: null,
+  });
+  const [syncTick, setSyncTick] = useState(0);
+
   /**
    * استرجاع الفئات عند الحاجة.
    * يفيد خصوصاً عندما نبدأ من الكاش المحلي.
@@ -480,6 +499,14 @@ export function AppProvider({
         nextCursors.movies = page.nextCursor;
         nextHasMore.movies = page.hasMore;
 
+        // لا نقلّص القائمة المعروضة: نحدّثها ونبني الجديدة في الخلفية.
+        const shown = moviesRef.current;
+        rebuildRef.current.movies = null;
+        if (nextHasMore.movies && shown.length > nextMovies.length) {
+          rebuildRef.current.movies = nextMovies;
+          nextMovies = appendUnique(nextMovies, shown);
+        }
+
         setMovies(nextMovies);
       } else {
         errors.push('تعذر تحميل الأفلام');
@@ -500,6 +527,13 @@ export function AppProvider({
 
         nextCursors.series = page.nextCursor;
         nextHasMore.series = page.hasMore;
+
+        const shown = seriesRef.current;
+        rebuildRef.current.series = null;
+        if (nextHasMore.series && shown.length > nextSeries.length) {
+          rebuildRef.current.series = nextSeries;
+          nextSeries = appendUnique(nextSeries, shown);
+        }
 
         setSeries(nextSeries);
       } else {
@@ -569,7 +603,8 @@ export function AppProvider({
       !isFirebaseConfigured() ||
       loading ||
       loadingMoreRef.current ||
-      !hasMore[collection]
+      !hasMore[collection] ||
+      (collection !== 'channels' && mediaSyncRef.current[collection] !== null)
     ) {
       return;
     }
@@ -719,6 +754,12 @@ export function AppProvider({
   const loadAll = async (
     collection: CollectionKey,
   ) => {
+    // الأفلام والمسلسلات تُحمَّل بصمت، دون مؤشر تحميل.
+    if (collection !== 'channels') {
+      await syncMedia(collection);
+      return;
+    }
+
     if (
       !isFirebaseConfigured() ||
       loadAllInFlightRef.current[collection] ||
@@ -802,124 +843,6 @@ export function AppProvider({
 
         return;
       }
-
-      const categories = await ensureMediaCategories(
-        collection,
-      );
-
-      let cursor = cursors[collection];
-      let more: boolean = hasMore[collection];
-
-      let accumulatedMovies = movies;
-      let accumulatedSeries = series;
-
-      const pageSize = 200;
-
-      while (more && !stale()) {
-        const page = await readLazyMediaPage(
-          collection,
-          categories,
-          pageSize,
-          cursor,
-        );
-
-        if (collection === 'movies') {
-          const mapped = page.items.map((item) =>
-            mapMovie(item as Record<string, unknown> & {
-              id: string;
-            }),
-          );
-
-          accumulatedMovies = appendUnique(
-            accumulatedMovies,
-            mapped,
-          );
-        }
-
-        if (collection === 'series') {
-          const mapped = page.items.map((item) =>
-            mapSeries(
-              item as Record<string, unknown> & {
-                id: string;
-              },
-              undefined,
-              false,
-            ),
-          );
-
-          accumulatedSeries = appendUnique(
-            accumulatedSeries,
-            mapped,
-          );
-        }
-
-        cursor = page.nextCursor ?? cursor;
-        more = page.hasMore;
-
-        if (!stale() && (!more || Date.now() - publishedAt > 2000)) {
-          publishedAt = Date.now();
-          const saved = cursor;
-          if (collection === 'movies') setMovies(accumulatedMovies);
-          else setSeries(accumulatedSeries);
-          setCursors((current) => ({ ...current, [collection]: saved }));
-        }
-
-        if (
-          page.items.length === 0 &&
-          !page.hasMore
-        ) {
-          break;
-        }
-
-        if (
-          page.items.length === 0 &&
-          page.hasMore &&
-          !page.nextCursor
-        ) {
-          throw new Error(
-            'تعذر متابعة تحميل المكتبة: لم يتم إرجاع مؤشر الصفحة.',
-          );
-        }
-      }
-
-      if (stale()) return;
-      autoFailuresRef.current[collection] = 0;
-      if (collection === 'movies') setMovies(accumulatedMovies);
-      else setSeries(accumulatedSeries);
-
-      setCursors((current) => ({
-        ...current,
-        [collection]: cursor,
-      }));
-
-      setHasMore((current) => ({
-        ...current,
-        [collection]: false,
-      }));
-
-      if (collection === 'movies') {
-        void updateCatalogSnapshot({
-          movies: accumulatedMovies,
-          cursors: {
-            movies: cursor,
-          },
-          hasMore: {
-            movies: false,
-          },
-        });
-      }
-
-      if (collection === 'series') {
-        void updateCatalogSnapshot({
-          series: accumulatedSeries,
-          cursors: {
-            series: cursor,
-          },
-          hasMore: {
-            series: false,
-          },
-        });
-      }
     } catch (error) {
       autoFailuresRef.current[collection] += 1;
       setLastError(
@@ -936,6 +859,121 @@ export function AppProvider({
   };
 
   /**
+   * تحميل بقية الأفلام أو المسلسلات بصمت:
+   * لا مؤشر تحميل ولا رسائل خطأ، مع إعادة المحاولة.
+   */
+  const syncMedia = async (collection: 'movies' | 'series') => {
+    const generation = catalogRequestRef.current;
+
+    if (
+      !isFirebaseConfigured() ||
+      !hasMore[collection] ||
+      loadingMoreRef.current && loadingMore === collection ||
+      mediaSyncRef.current[collection] === generation
+    ) {
+      return;
+    }
+
+    mediaSyncRef.current[collection] = generation;
+    const stale = () =>
+      generation !== catalogRequestRef.current || !sessionAliveRef.current;
+
+    const isMovies = collection === 'movies';
+    const rebuild: { id: string }[] | null = rebuildRef.current[collection];
+    let shown: { id: string }[] = isMovies ? moviesRef.current : seriesRef.current;
+    let fresh = rebuild;
+    let cursor = cursorsRef.current[collection];
+    let publishedAt = Date.now();
+
+    const publish = (list: { id: string }[]) => {
+      if (isMovies) setMovies(list as Movie[]);
+      else setSeries(list as Series[]);
+    };
+
+    try {
+      const categories = await ensureMediaCategories(collection);
+      let more = true;
+
+      while (more && !stale()) {
+        const page = await readLazyMediaPage(collection, categories, 100, cursor);
+
+        if (page.hasMore && !page.nextCursor) {
+          throw new Error('missing cursor');
+        }
+
+        const mapped: { id: string }[] = page.items.map((item) => {
+          const record = item as Record<string, unknown> & { id: string };
+          return isMovies
+            ? mapMovie(record)
+            : mapSeries(record, undefined, false);
+        });
+
+        shown = appendUnique(shown, mapped);
+        if (fresh) fresh = appendUnique(fresh, mapped);
+        cursor = page.nextCursor ?? cursor;
+        more = page.hasMore;
+
+        // تحديث متباعد للشاشة حتى لا يشعر المستخدم بتقطيع.
+        if (more && !stale() && Date.now() - publishedAt > 4000) {
+          publishedAt = Date.now();
+          publish(shown);
+          const saved = cursor;
+          setCursors((current) => ({ ...current, [collection]: saved }));
+          if (fresh) rebuildRef.current[collection] = fresh as Movie[] & Series[];
+        }
+      }
+
+      if (stale()) return;
+
+      const result = fresh ?? shown;
+      rebuildRef.current[collection] = null;
+      autoFailuresRef.current[collection] = 0;
+      publish(result);
+      setCursors((current) => ({ ...current, [collection]: cursor }));
+      setHasMore((current) => ({ ...current, [collection]: false }));
+
+      void updateCatalogSnapshot({
+        [collection]: result,
+        cursors: { [collection]: cursor },
+        hasMore: { [collection]: false },
+      });
+    } catch {
+      if (!stale()) {
+        // نستأنف لاحقاً من آخر صفحة ناجحة.
+        autoFailuresRef.current[collection] += 1;
+        publish(shown);
+        const saved = cursor;
+        setCursors((current) => ({ ...current, [collection]: saved }));
+        if (fresh) rebuildRef.current[collection] = fresh as Movie[] & Series[];
+        setTimeout(() => setSyncTick((tick) => tick + 1), 15000);
+      }
+    } finally {
+      if (mediaSyncRef.current[collection] === generation) {
+        mediaSyncRef.current[collection] = null;
+      }
+    }
+  };
+
+  // تبدأ الأفلام والمسلسلات بعد القنوات، كما كان الترتيب سابقاً.
+  useEffect(() => {
+    sessionAliveRef.current = Boolean(session);
+
+    const failures = autoFailuresRef.current;
+    if (!session || loading || (hasMore.channels && failures.channels < 3)) {
+      return undefined;
+    }
+
+    const next = (['movies', 'series'] as const).find(
+      (key) => hasMore[key] && failures[key] < 5,
+    );
+
+    if (!next) return undefined;
+
+    const timer = setTimeout(() => void syncMedia(next), 1500);
+    return () => clearTimeout(timer);
+  }, [session, loading, hasMore, syncTick]);
+
+  /**
    * تنزيل بقية المكتبة آلياً في الخلفية، قسماً بعد قسم.
    */
   useEffect(() => {
@@ -944,7 +982,7 @@ export function AppProvider({
     if (!session || loading || loadingMore) return undefined;
 
     const failures = autoFailuresRef.current;
-    const next = (['channels', 'movies', 'series'] as const).find(
+    const next = (['channels'] as const).find(
       (key) => hasMore[key] && failures[key] < 3,
     );
 
