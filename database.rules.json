@@ -5,7 +5,11 @@
     "app_config": {
       "$code": {
         ".read": "auth != null && $code != 'xtream' && data.exists()",
-        ".write": false
+        ".write": false,
+        "device_id": {
+          ".write": "auth != null && $code != 'xtream' && data.parent().hasChildren() && !data.exists()",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 100"
+        }
       }
     },
     "channels_by_category": {

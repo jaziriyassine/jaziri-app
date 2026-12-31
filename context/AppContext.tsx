@@ -22,6 +22,7 @@ import {
 import { isFirebaseConfigured } from '@/config/firebase';
 
 import {
+  claimDevice,
   mapMovie,
   mapSeries,
   readCategoryNames,
@@ -274,6 +275,30 @@ export function AppProvider({
       cancelled = true;
     };
   }, []);
+
+  /**
+   * إعادة التحقق من الكود عند كل فتح: يربط الجلسات القديمة بالجهاز
+   * ويُخرج الكود المعطّل أو المنتهي أو المربوط بجهاز آخر.
+   */
+  useEffect(() => {
+    const code = session?.code;
+    if (!code || !isFirebaseConfigured()) return;
+    void (async () => {
+      try {
+        await signInAnonymously();
+        const record = await readCode(code);
+        if (!record) return;
+        const disabled = record.active === false && record.activated !== true;
+        const expired = typeof record.expiry_date === 'string' && Date.parse(record.expiry_date) < Date.now();
+        if (disabled || expired || !(await claimDevice(code, await getDeviceIdentifier()))) {
+          await signOut();
+        }
+      } catch {
+        // خطأ شبكة: نُبقي الجلسة.
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.code]);
 
   /**
    * فحص دوري لانتهاء صلاحية الاشتراك.
@@ -1203,6 +1228,13 @@ export function AppProvider({
           ok: false,
           message:
             'عفواً، هذا الكود مخصص لجهاز آخر.',
+        };
+      }
+
+      if (!(await claimDevice(code, deviceId))) {
+        return {
+          ok: false,
+          message: 'عفواً، هذا الكود مخصص لجهاز آخر.',
         };
       }
 

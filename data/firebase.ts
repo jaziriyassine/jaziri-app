@@ -196,6 +196,28 @@ export const readCode = async (
   return payload;
 };
 
+/**
+ * يربط الكود بأول جهاز يستعمله. يرجع false فقط إذا كان الكود مربوطًا بجهاز آخر.
+ * تعذّر الكتابة (قواعد غير منشورة، سجل بصيغة boolean، شبكة) لا يقفل المستخدم.
+ */
+export const claimDevice = async (code: string, deviceId: string): Promise<boolean> => {
+  try {
+    const record = await readCode(code);
+    if (record?.device_id) return record.device_id === deviceId;
+    const token = await getAuthToken(false);
+    const response = await fetchWithTimeout(
+      withQuery(`${firebaseConfig.databaseUrl}/${encodePath(`app_config/${code}/device_id`)}.json`, { auth: token }),
+      { method: 'PUT', body: JSON.stringify(deviceId) },
+    );
+    if (response.ok) return true;
+    // ربما سبقنا جهاز آخر إلى الكود.
+    const latest = await readCode(code);
+    return !latest?.device_id || latest.device_id === deviceId;
+  } catch {
+    return true;
+  }
+};
+
 // الأقسام الجديدة من:
 // channels_by_category/categories/{id}/name
 // لا نقرأ عقدة categories القديمة إطلاقاً.
