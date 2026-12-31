@@ -358,6 +358,8 @@ export function VlcFallbackPlayer({
         lastProgressAtRef.current = Date.now();
         lastObservedTimeRef.current = null;
         resumeAppliedRef.current = false;
+        // نصفّر أمر القفز ليُنفَّذ من جديد على المشغل المعاد فتحه.
+        if (!isLive) setSeekPosition(-1);
 
         // بعد كل انقطاع نرفع التخزين المؤقت تدريجياً حتى 6 ثوانٍ إضافية.
         setBufferBoost((value) => Math.min(value + 3000, 6000));
@@ -381,7 +383,22 @@ export function VlcFallbackPlayer({
 
   const handleEnd = useCallback(() => {
     if (!isLive) {
-      leavePlayer();
+      // انقطاع الاتصال قد يظهر كنهاية للفيديو: نستأنف بدل الخروج.
+      const total = durationRef.current;
+      // وإذا كانت المدة مجهولة، فالنهاية خلال أول دقيقة تُعد انقطاعاً.
+      const endedEarly =
+        total > 0
+          ? currentTimeRef.current < total * 0.95
+          : currentTimeRef.current < 60;
+      if (endedEarly) {
+        scheduleReconnect('انقطع الاتصال، جارٍ استئناف المشاهدة...');
+        return;
+      }
+
+      // لا نغلق المشغل تلقائياً: المستخدم يخرج بزر الرجوع.
+      pausedRef.current = true;
+      setPaused(true);
+      showControls();
       return;
     }
 
@@ -390,8 +407,8 @@ export function VlcFallbackPlayer({
     );
   }, [
     isLive,
-    leavePlayer,
     scheduleReconnect,
+    showControls,
   ]);
 
   const applyResumePosition = useCallback(
@@ -424,6 +441,8 @@ export function VlcFallbackPlayer({
       }
 
       resumeAppliedRef.current = true;
+      // يمنع اعتبار القفزة توقفاً أو بداية من الصفر.
+      lastProgressAtRef.current = Date.now();
 
       currentTimeRef.current = target;
       durationRef.current = loadedDuration;
@@ -461,6 +480,7 @@ export function VlcFallbackPlayer({
     lastProgressAtRef.current = Date.now();
     lastObservedTimeRef.current = null;
     resumeAppliedRef.current = false;
+    if (!isLive) setSeekPosition(-1);
 
     if (!isLive && currentTimeRef.current > 0) {
       resumeTargetRef.current = currentTimeRef.current;
@@ -532,7 +552,11 @@ export function VlcFallbackPlayer({
       resumeTargetRef.current = safeTarget;
 
       setCurrentTime(safeTarget);
-      setSeekPosition(safeTarget / durationRef.current);
+      // فرق ضئيل حتى يُنفَّذ القفز إلى نفس الموضع مرة ثانية.
+      const fraction = safeTarget / durationRef.current;
+      setSeekPosition((previous) =>
+        previous === fraction ? Math.abs(fraction - 0.000001) : fraction
+      );
 
       notifyProgress(safeTarget, durationRef.current);
       showControls();
@@ -776,7 +800,6 @@ export function VlcFallbackPlayer({
           `--network-caching=${cache}`,
           `--file-caching=${cache}`,
           '--http-reconnect',
-          '--http-continuous',
         ];
 
     const findHeader = (wantedName: string): string | null => {
@@ -846,7 +869,16 @@ export function VlcFallbackPlayer({
             if (!isLive) setDuration(nextDuration);
           }
 
-          if (nextTime >= 0) {
+          // الاستئناف حتى لو لم يُرسل onLoad مدة الفيديو.
+          const resumePending =
+            !isLive && !resumeAppliedRef.current && resumeTargetRef.current > 0;
+
+          if (resumePending && nextTime > 0 && durationRef.current > 0) {
+            applyResumePosition(durationRef.current);
+            return;
+          }
+
+          if (nextTime >= 0 && !resumePending) {
             const newSecond =
               Math.floor(nextTime) !== Math.floor(currentTimeRef.current);
             currentTimeRef.current = nextTime;
