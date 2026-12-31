@@ -46,6 +46,10 @@ async function adminRequest<T>(path: string, method: 'GET' | 'POST' | 'PATCH' | 
   return payload as T;
 }
 
+export async function verifyAdminAccess(): Promise<void> {
+  await adminRequest<{ ok: true; uid: string }>('/me', 'GET');
+}
+
 export function listSubscriptions(limit = 200, cursor?: string): Promise<SubscriptionPage> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (cursor) params.set('cursor', cursor);

@@ -32,22 +32,22 @@ async function requestJson<T>(url: string, init: RequestInit): Promise<T> {
       const message = payload && typeof payload === 'object' && 'error' in payload
         ? String(payload.error?.message ?? '')
         : '';
-      throw new Error(message || `Firebase Authentication error (${response.status}).`);
+      const friendly: Record<string, string> = {
+        'EMAIL_NOT_FOUND': 'البريد الإلكتروني غير مسجل.',
+        'INVALID_PASSWORD': 'كلمة المرور غير صحيحة.',
+        'INVALID_LOGIN_CREDENTIALS': 'البريد الإلكتروني أو كلمة المرور غير صحيحين.',
+        'USER_DISABLED': 'تم تعطيل هذا الحساب.',
+        'TOO_MANY_ATTEMPTS_TRY_LATER': 'محاولات كثيرة. انتظر قليلًا ثم أعد المحاولة.',
+        'INVALID_EMAIL': 'صيغة البريد الإلكتروني غير صحيحة.',
+        'OPERATION_NOT_ALLOWED': 'تسجيل الدخول بالبريد وكلمة المرور غير مفعّل في Firebase.',
+        'API_KEY_INVALID': 'مفتاح Firebase API غير صحيح.',
+      };
+      throw new Error(friendly[message] || message || `خطأ في تسجيل الدخول (${response.status}).`);
     }
     return payload;
   } finally {
     clearTimeout(timeout);
   }
-}
-
-function decodeClaims(token: string): Record<string, unknown> {
-  const part = token.split('.')[1];
-  if (!part) throw new Error('Firebase returned an invalid ID token.');
-  const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes)) as Record<string, unknown>;
 }
 
 function applyToken(payload: FirebaseTokenResponse): string {
@@ -57,11 +57,8 @@ function applyToken(payload: FirebaseTokenResponse): string {
   if (!idToken || !nextRefreshToken) {
     throw new Error('لم تُرجع Firebase بيانات جلسة إدارية صالحة.');
   }
-  const claims = decodeClaims(idToken);
-  if (claims.admin !== true) {
-    adminSession = null;
-    throw new Error('هذا الحساب لا يحمل صلاحية المدير admin=true.');
-  }
+  // لا نفك JWT داخل React Native؛ التحقق النهائي من admin=true يتم على الخادم
+  // عبر Firebase Admin SDK قبل السماح بأي عملية إدارية.
   adminSession = {
     idToken,
     refreshToken: nextRefreshToken,

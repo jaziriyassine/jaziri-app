@@ -118,6 +118,11 @@ export const adminApi = onRequest({ region: REGION, cors: true, maxInstances: 5 
     const database = getDatabase();
     const parts = req.path.split('/').filter(Boolean).map((part) => decodeURIComponent(part));
 
+    if (parts.length === 1 && parts[0] === 'me' && req.method === 'GET') {
+      res.status(200).json({ ok: true, uid: admin.uid });
+      return;
+    }
+
     if (parts.length === 1 && parts[0] === 'subscriptions' && req.method === 'GET') {
       const requestedLimit = Number(req.query.limit ?? 100);
       const limit = Number.isInteger(requestedLimit)

@@ -7,8 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FocusPressable } from '@/components/FocusPressable';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
-import { assertSeriesIndexerAdmin } from '@/services/seriesIndexStorage';
 import { signInAdmin, signOutAdmin } from '@/services/adminAuth';
+import { verifyAdminAccess } from '@/services/adminApi';
 
 type ModuleCardProps = {
   icon: React.ComponentProps<typeof Feather>['name'];
@@ -59,10 +59,11 @@ export default function AdminDashboardScreen() {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [signingIn, setSigningIn] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     let active = true;
-    void assertSeriesIndexerAdmin()
+    void verifyAdminAccess()
       .then(() => { if (active) setAuthorized(true); })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : 'تعذر التحقق من صلاحيات المدير.');
@@ -81,10 +82,11 @@ export default function AdminDashboardScreen() {
       setError('');
       try {
         await signInAdmin(adminEmail, adminPassword);
-        await assertSeriesIndexerAdmin();
+        await verifyAdminAccess();
         setAuthorized(true);
         setAdminPassword('');
       } catch (reason) {
+        signOutAdmin();
         setError(reason instanceof Error ? reason.message : 'تعذر تسجيل دخول المدير.');
       } finally {
         setSigningIn(false);
@@ -92,18 +94,78 @@ export default function AdminDashboardScreen() {
     };
 
     return (
-      <ScrollView contentContainerStyle={[styles.center, { backgroundColor: colors.background, padding: 28, flexGrow: 1 }]}>
-        <View style={[styles.lockIcon, { backgroundColor: colors.card }]}><Feather name="shield" size={30} color={colors.primary} /></View>
-        <Text style={[styles.deniedTitle, { color: colors.foreground }]}>دخول لوحة الإدارة</Text>
-        <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>سجّل الدخول بحساب Firebase إداري يحمل الصلاحية admin=true. هذا الدخول منفصل عن كود اشتراك المشاهدة.</Text>
-        <TextInput value={adminEmail} onChangeText={setAdminEmail} placeholder="البريد الإلكتروني الإداري" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" keyboardType="email-address" autoComplete="email" style={[styles.loginInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} />
-        <TextInput value={adminPassword} onChangeText={setAdminPassword} placeholder="كلمة المرور" placeholderTextColor={colors.mutedForeground} secureTextEntry autoComplete="password" style={[styles.loginInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} />
-        {error ? <Text style={[styles.deniedText, { color: colors.destructive }]}>{error}</Text> : null}
-        <FocusPressable focusable onPress={() => void submitAdminLogin()} style={[styles.backButton, { backgroundColor: colors.primary, opacity: signingIn ? 0.65 : 1 }]} disabled={signingIn}>
-          {signingIn ? <ActivityIndicator color="#07101E" /> : <Text style={styles.backButtonText}>تسجيل دخول المدير</Text>}
-        </FocusPressable>
-        <FocusPressable focusable onPress={() => router.replace('/settings')} style={[styles.backButton, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
-          <Text style={[styles.backButtonText, { color: colors.foreground }]}>العودة إلى الإعدادات</Text>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.loginPage, { backgroundColor: colors.background, paddingTop: insets.top + 30, paddingBottom: insets.bottom + 28 }]}
+      >
+        <View style={styles.loginBrand}>
+          <View style={[styles.loginBrandMark, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="shield" size={30} color={colors.primary} />
+          </View>
+          <Text style={[styles.loginBrandTitle, { color: colors.foreground }]}>JAZIRI CONTROL</Text>
+          <Text style={[styles.loginBrandSubtitle, { color: colors.mutedForeground }]}>ADMINISTRATOR ACCESS</Text>
+        </View>
+
+        <View style={[styles.loginPanel, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <Text style={[styles.loginTitle, { color: colors.foreground }]}>تسجيل دخول المدير</Text>
+          <Text style={[styles.loginDescription, { color: colors.mutedForeground }]}>استخدم حساب Firebase الإداري. يتم التحقق من صلاحية admin=true مباشرةً على الخادم قبل فتح لوحة التحكم.</Text>
+
+          <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>البريد الإلكتروني</Text>
+          <View style={[styles.inputShell, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Feather name="mail" size={17} color={colors.mutedForeground} />
+            <TextInput
+              value={adminEmail}
+              onChangeText={setAdminEmail}
+              placeholder="admin@example.com"
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              textContentType="username"
+              autoComplete="email"
+              returnKeyType="next"
+              style={[styles.loginInput, { color: colors.foreground }]}
+            />
+          </View>
+
+          <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>كلمة المرور</Text>
+          <View style={[styles.inputShell, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Feather name="lock" size={17} color={colors.mutedForeground} />
+            <TextInput
+              value={adminPassword}
+              onChangeText={setAdminPassword}
+              placeholder="أدخل كلمة المرور"
+              placeholderTextColor={colors.mutedForeground}
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoCorrect={false}
+              textContentType="password"
+              autoComplete="current-password"
+              returnKeyType="go"
+              onSubmitEditing={() => { if (!signingIn && adminEmail.trim() && adminPassword) void submitAdminLogin(); }}
+              style={[styles.loginInput, { color: colors.foreground }]}
+            />
+            <FocusPressable focusable onPress={() => setShowPassword((value) => !value)} style={styles.passwordToggle}>
+              <Feather name={showPassword ? 'eye-off' : 'eye'} size={17} color={colors.mutedForeground} />
+            </FocusPressable>
+          </View>
+
+          {error ? (
+            <View style={[styles.loginError, { backgroundColor: colors.background, borderColor: colors.destructive }]}>
+              <Feather name="alert-circle" size={16} color={colors.destructive} />
+              <Text style={[styles.loginErrorText, { color: colors.destructive }]}>{error}</Text>
+            </View>
+          ) : null}
+
+          <FocusPressable focusable disabled={signingIn || !adminEmail.trim() || !adminPassword} onPress={() => void submitAdminLogin()} style={[styles.loginSubmit, { backgroundColor: colors.primary, opacity: signingIn || !adminEmail.trim() || !adminPassword ? 0.55 : 1 }]}>
+            {signingIn ? <ActivityIndicator color="#07101E" /> : <><Text style={styles.loginSubmitText}>دخول آمن إلى لوحة الإدارة</Text><Feather name="arrow-left" size={17} color="#07101E" /></>}
+          </FocusPressable>
+          <Text style={[styles.loginSecurityNote, { color: colors.mutedForeground }]}>لا تستخدم كود اشتراك المشاهدة هنا. الحساب الإداري منفصل ومقيّد بصلاحيات Firebase.</Text>
+        </View>
+
+        <FocusPressable focusable onPress={() => router.replace('/settings')} style={[styles.loginBack, { borderColor: colors.border }]}>
+          <Feather name="arrow-right" size={16} color={colors.foreground} />
+          <Text style={[styles.loginBackText, { color: colors.foreground }]}>العودة إلى الإعدادات</Text>
         </FocusPressable>
       </ScrollView>
     );
@@ -208,4 +270,23 @@ const styles = StyleSheet.create({
   backButtonText: { color: '#07101E', fontFamily: 'Inter_700Bold', fontSize: 12 },
   pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   disabled: { opacity: 0.72 },
+  loginPage: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22, gap: 18 },
+  loginBrand: { alignItems: 'center', gap: 5, marginBottom: 2 },
+  loginBrandMark: { width: 66, height: 66, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  loginBrandTitle: { fontFamily: 'Inter_700Bold', fontSize: 16, letterSpacing: 2 },
+  loginBrandSubtitle: { fontFamily: 'Inter_500Medium', fontSize: 9, letterSpacing: 2 },
+  loginPanel: { width: '100%', maxWidth: 470, borderWidth: 1, borderRadius: 22, padding: 22, gap: 11 },
+  loginTitle: { fontFamily: 'Inter_700Bold', fontSize: 20, textAlign: 'right' },
+  loginDescription: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 19, textAlign: 'right', marginBottom: 5 },
+  inputLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 10, textAlign: 'right', marginTop: 4 },
+  inputShell: { minHeight: 50, borderWidth: 1, borderRadius: 13, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, gap: 9 },
+  loginInput: { flex: 1, minHeight: 48, paddingVertical: 8, textAlign: 'left', fontFamily: 'Inter_500Medium', fontSize: 12 },
+  passwordToggle: { width: 34, height: 40, alignItems: 'center', justifyContent: 'center' },
+  loginError: { borderWidth: 1, borderRadius: 11, padding: 10, flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginTop: 4 },
+  loginErrorText: { flex: 1, textAlign: 'right', fontFamily: 'Inter_500Medium', fontSize: 10, lineHeight: 17 },
+  loginSubmit: { minHeight: 50, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, marginTop: 8 },
+  loginSubmitText: { color: '#07101E', fontFamily: 'Inter_700Bold', fontSize: 12 },
+  loginSecurityNote: { fontFamily: 'Inter_400Regular', fontSize: 9, lineHeight: 16, textAlign: 'center', marginTop: 3 },
+  loginBack: { minHeight: 42, borderWidth: 1, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 16 },
+  loginBackText: { fontFamily: 'Inter_600SemiBold', fontSize: 11 },
 });
