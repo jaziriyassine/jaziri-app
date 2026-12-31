@@ -19,6 +19,7 @@ import { usePlayerProgress } from './PlayerProgress';
 import { onRemoteKey } from '@/utils/tv/InputManager';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
 import { NextEpisode } from './NextEpisode';
+import { playback } from '@/utils/playbackState';
 
 import {
   refreshMovieSource,
@@ -84,6 +85,14 @@ export default function PlayerScreen() {
   usePreventScreenCapture('streambox-player');
 
   const isLive = params.kind === 'live';
+
+  useEffect(() => {
+    if (isLive) return undefined;
+    playback.vod += 1;
+    return () => {
+      playback.vod -= 1;
+    };
+  }, [isLive]);
 
   const [activeChannel, setActiveChannel] = useState<Channel | null>(() => {
     if (!isLive) return null;

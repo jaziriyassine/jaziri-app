@@ -29,6 +29,7 @@ import {
   readCode,
   readItem,
   readXtreamConfig,
+  getXtreamConfig,
   signInAnonymously,
 } from '@/data/firebase';
 
@@ -46,6 +47,7 @@ import {
   readCatalogSnapshot,
   updateCatalogSnapshot,
 } from '@/utils/catalogCache';
+import { playback } from '@/utils/playbackState';
 
 type Session = {
   code: string;
@@ -895,6 +897,12 @@ export function AppProvider({
       let more = true;
 
       while (more && !stale()) {
+        // لا ننافس الفيديو على الشبكة: ننتظر حتى يُغلق المشغل.
+        while (playback.vod > 0 && !stale()) {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+        }
+        if (stale()) return;
+
         const page = await readLazyMediaPage(collection, categories, 100, cursor);
 
         if (page.hasMore && !page.nextCursor) {
@@ -1352,6 +1360,12 @@ export function AppProvider({
 
     if (!payload) {
       return local;
+    }
+
+    // عند الفتح من الكاش لا تكون إعدادات Xtream محمّلة، فتخرج الروابط فارغة.
+    const xtream = getXtreamConfig();
+    if (!xtream.server_url || !xtream.username || !xtream.password) {
+      await readXtreamConfig().catch(() => undefined);
     }
 
     return mapSeries(

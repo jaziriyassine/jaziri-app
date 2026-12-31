@@ -790,7 +790,7 @@ export function VlcFallbackPlayer({
 
   // إعداد Buffer مختلف للبث المباشر والمحتوى المسجل.
   const vlcSource = useMemo(() => {
-    const cache = (isLive ? 6000 : 8000) + bufferBoost;
+    const cache = (isLive ? 6000 : 15000) + bufferBoost;
     const options = isLive
       ? [
           `--network-caching=${cache}`,
