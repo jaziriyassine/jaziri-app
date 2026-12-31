@@ -3,6 +3,7 @@ export type FirebaseConfig = {
   databaseUrl: string;
   apiKey: string;
   projectId?: string;
+  adminApiUrl?: string;
 };
 
 export const firebaseConfig: FirebaseConfig = {
@@ -17,6 +18,8 @@ export const firebaseConfig: FirebaseConfig = {
   projectId:
     process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID ||
     'jaziri-s-iptv',
+
+  adminApiUrl: process.env.EXPO_PUBLIC_ADMIN_API_URL || undefined,
 };
 
 export const isFirebaseConfigured = (): boolean =>

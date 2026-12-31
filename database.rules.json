@@ -35,6 +35,14 @@
     "match_day": {
       ".read": "auth != null",
       ".write": false
+    },
+    "admin_subscriptions": {
+      ".read": false,
+      ".write": false
+    },
+    "admin_audit": {
+      ".read": false,
+      ".write": false
     }
   }
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { FocusPressable } from '@/components/FocusPressable';
 import { useApp } from '@/context/AppContext';
 import { useColors } from '@/hooks/useColors';
 import { assertSeriesIndexerAdmin } from '@/services/seriesIndexStorage';
+import { signInAdmin, signOutAdmin } from '@/services/adminAuth';
 
 type ModuleCardProps = {
   icon: React.ComponentProps<typeof Feather>['name'];
@@ -55,6 +56,9 @@ export default function AdminDashboardScreen() {
   const [checking, setChecking] = useState(true);
   const [authorized, setAuthorized] = useState(false);
   const [error, setError] = useState('');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [signingIn, setSigningIn] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -72,15 +76,36 @@ export default function AdminDashboardScreen() {
   }
 
   if (!authorized) {
+    const submitAdminLogin = async () => {
+      setSigningIn(true);
+      setError('');
+      try {
+        await signInAdmin(adminEmail, adminPassword);
+        await assertSeriesIndexerAdmin();
+        setAuthorized(true);
+        setAdminPassword('');
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'تعذر تسجيل دخول المدير.');
+      } finally {
+        setSigningIn(false);
+      }
+    };
+
     return (
-      <View style={[styles.center, { backgroundColor: colors.background, padding: 28 }]}>
-        <View style={[styles.lockIcon, { backgroundColor: colors.card }]}><Feather name="shield-off" size={30} color={colors.destructive} /></View>
-        <Text style={[styles.deniedTitle, { color: colors.foreground }]}>وصول المدير مرفوض</Text>
-        <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>{error || 'هذا القسم متاح لحساب يحمل صلاحية admin=true فقط.'}</Text>
-        <FocusPressable focusable onPress={() => router.replace('/settings')} style={[styles.backButton, { backgroundColor: colors.primary }]}>
-          <Text style={styles.backButtonText}>العودة إلى الإعدادات</Text>
+      <ScrollView contentContainerStyle={[styles.center, { backgroundColor: colors.background, padding: 28, flexGrow: 1 }]}>
+        <View style={[styles.lockIcon, { backgroundColor: colors.card }]}><Feather name="shield" size={30} color={colors.primary} /></View>
+        <Text style={[styles.deniedTitle, { color: colors.foreground }]}>دخول لوحة الإدارة</Text>
+        <Text style={[styles.deniedText, { color: colors.mutedForeground }]}>سجّل الدخول بحساب Firebase إداري يحمل الصلاحية admin=true. هذا الدخول منفصل عن كود اشتراك المشاهدة.</Text>
+        <TextInput value={adminEmail} onChangeText={setAdminEmail} placeholder="البريد الإلكتروني الإداري" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" keyboardType="email-address" autoComplete="email" style={[styles.loginInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} />
+        <TextInput value={adminPassword} onChangeText={setAdminPassword} placeholder="كلمة المرور" placeholderTextColor={colors.mutedForeground} secureTextEntry autoComplete="password" style={[styles.loginInput, { color: colors.foreground, backgroundColor: colors.card, borderColor: colors.border }]} />
+        {error ? <Text style={[styles.deniedText, { color: colors.destructive }]}>{error}</Text> : null}
+        <FocusPressable focusable onPress={() => void submitAdminLogin()} style={[styles.backButton, { backgroundColor: colors.primary, opacity: signingIn ? 0.65 : 1 }]} disabled={signingIn}>
+          {signingIn ? <ActivityIndicator color="#07101E" /> : <Text style={styles.backButtonText}>تسجيل دخول المدير</Text>}
         </FocusPressable>
-      </View>
+        <FocusPressable focusable onPress={() => router.replace('/settings')} style={[styles.backButton, { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }]}>
+          <Text style={[styles.backButtonText, { color: colors.foreground }]}>العودة إلى الإعدادات</Text>
+        </FocusPressable>
+      </ScrollView>
     );
   }
 
@@ -101,9 +126,14 @@ export default function AdminDashboardScreen() {
           <Text style={[styles.title, { color: colors.foreground }]}>لوحة تحكم الإدارة</Text>
           <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>إدارة المحتوى ومراقبة جاهزية المنصة</Text>
         </View>
-        <FocusPressable focusable onPress={() => void refreshCatalog()} style={[styles.refresh, { backgroundColor: colors.card, borderColor: colors.border }]}>
-          <Feather name="refresh-cw" size={17} color={colors.primary} />
-        </FocusPressable>
+        <View style={styles.headerActions}>
+          <FocusPressable focusable onPress={() => void refreshCatalog()} style={[styles.refresh, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="refresh-cw" size={17} color={colors.primary} />
+          </FocusPressable>
+          <FocusPressable focusable onPress={() => { signOutAdmin(); setAuthorized(false); setError('تم تسجيل خروج المدير.'); }} style={[styles.refresh, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Feather name="log-out" size={17} color={colors.destructive} />
+          </FocusPressable>
+        </View>
       </View>
 
       <View style={[styles.statusBanner, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -130,11 +160,11 @@ export default function AdminDashboardScreen() {
       <Text style={[styles.sectionTitle, { color: colors.foreground }]}>أدوات الإدارة</Text>
       <View style={styles.moduleList}>
         <ModuleCard icon="database" title="فهرسة المسلسلات" description="بناء فهرس التصنيفات ونشره إلى Firebase." status="ready" onPress={() => router.push('/admin/series-indexer')} />
-        <ModuleCard icon="users" title="المستخدمون والاشتراكات" description="إدارة الحسابات والأكواد والأجهزة — تتطلب ربط Backend إداري آمن." status="planned" />
+        <ModuleCard icon="users" title="المستخدمون والاشتراكات" description="إدارة أكواد المشتركين، التمديد، التعطيل، وإعادة ربط الأجهزة عبر خادم موثوق." status="ready" onPress={() => router.push('/admin/users')} />
         <ModuleCard icon="video" title="القنوات والمحتوى" description="إدارة مصادر البث والأفلام والمسلسلات — قيد ربط واجهات الإدارة." status="planned" />
         <ModuleCard icon="bell" title="الإشعارات والتحليلات" description="تقارير الاستخدام والتنبيهات بعد تجهيز خدمة الخادم." status="planned" />
       </View>
-      <Text style={[styles.footerNote, { color: colors.mutedForeground }]}>لا تنفّذ هذه النسخة عمليات إدارية غير متصلة بالخادم. ستُفعّل إدارة المستخدمين والاشتراكات بعد إنشاء API بصلاحيات خادمية.</Text>
+      <Text style={[styles.footerNote, { color: colors.mutedForeground }]}>تتطلب إدارة الاشتراكات نشر Firebase Cloud Function من مجلد functions. صلاحية المدير يجري التحقق منها على الخادم في كل طلب؛ لا تُخزَّن بيانات دخول المدير داخل التطبيق.</Text>
     </ScrollView>
   );
 }
@@ -148,6 +178,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontFamily: 'Inter_700Bold', fontSize: 9, letterSpacing: 1.4 },
   title: { fontFamily: 'Inter_700Bold', fontSize: 24 },
   subtitle: { fontFamily: 'Inter_400Regular', fontSize: 11 },
+  headerActions: { flexDirection: 'row', gap: 7 },
   refresh: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   statusBanner: { borderWidth: 1, borderRadius: 17, padding: 15, flexDirection: 'row-reverse', alignItems: 'center', gap: 11, marginBottom: 24 },
   statusLight: { width: 9, height: 9, borderRadius: 5 },
@@ -169,6 +200,7 @@ const styles = StyleSheet.create({
   statusPill: { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 5 },
   statusText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.6 },
   footerNote: { fontFamily: 'Inter_400Regular', fontSize: 10, lineHeight: 17, textAlign: 'right', marginTop: 18 },
+  loginInput: { width: '100%', maxWidth: 420, minHeight: 50, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, textAlign: 'right', fontFamily: 'Inter_500Medium', marginTop: 8 },
   lockIcon: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   deniedTitle: { fontFamily: 'Inter_700Bold', fontSize: 19 },
   deniedText: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 20, textAlign: 'center' },

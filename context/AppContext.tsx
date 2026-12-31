@@ -289,8 +289,10 @@ export function AppProvider({
         const record = await readCode(code);
         if (!record) return;
         const disabled = record.active === false && record.activated !== true;
-        const expired = typeof record.expiry_date === 'string' && Date.parse(record.expiry_date) < Date.now();
-        if (disabled || expired || !(await claimDevice(code, await getDeviceIdentifier()))) {
+        const parsedExpiry = typeof record.expiry_date === 'string' ? Date.parse(record.expiry_date) : undefined;
+        const invalidExpiry = parsedExpiry !== undefined && !Number.isFinite(parsedExpiry);
+        const expired = parsedExpiry !== undefined && Number.isFinite(parsedExpiry) && parsedExpiry < Date.now();
+        if (disabled || invalidExpiry || expired || !(await claimDevice(code, await getDeviceIdentifier()))) {
           await signOut();
         }
       } catch {
@@ -1173,10 +1175,14 @@ export function AppProvider({
         Number.isFinite(record.duration_days) &&
         record.duration_days > 0;
 
+      const isExplicitlyDisabled =
+        record.active === false && record.activated !== true;
       const isValidActivation =
-        record.active === true ||
-        record.activated === true ||
-        hasLegacyDuration;
+        !isExplicitlyDisabled && (
+          record.active === true ||
+          record.activated === true ||
+          hasLegacyDuration
+        );
 
       if (!isValidActivation) {
         return {

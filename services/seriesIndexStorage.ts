@@ -6,7 +6,7 @@ import {
   isFirebaseConfigured,
 } from '@/config/firebase';
 
-import { getAuthToken } from '@/data/firebaseAuth';
+import { getAdminIdToken } from '@/services/adminAuth';
 
 const PROGRESS_KEY =
   'jaziri-series-index-progress-v2';
@@ -35,36 +35,6 @@ function encodePath(path: string): string {
     .join('/');
 }
 
-function decodeTokenPayload(
-  token: string,
-): Record<string, unknown> {
-  const parts = token.split('.');
-
-  if (parts.length !== 3) {
-    throw new Error('رمز Firebase غير صالح.');
-  }
-
-  const base64 = parts[1]
-    .replace(/-/g, '+')
-    .replace(/_/g, '/');
-
-  const padded = base64.padEnd(
-    Math.ceil(base64.length / 4) * 4,
-    '=',
-  );
-
-  const binary = atob(padded);
-
-  const bytes = Uint8Array.from(
-    binary,
-    (char) => char.charCodeAt(0),
-  );
-
-  return JSON.parse(
-    new TextDecoder().decode(bytes),
-  ) as Record<string, unknown>;
-}
-
 /**
  * يجب أن يحمل المستخدم Custom Claim باسم admin=true.
  * لا يمكن منح هذه الصلاحية من التطبيق نفسه.
@@ -74,7 +44,7 @@ export async function assertSeriesIndexerAdmin(): Promise<string> {
     throw new Error('Firebase غير مهيأ.');
   }
 
-  const token = await getAuthToken();
+  const token = await getAdminIdToken();
 
   if (!token) {
     throw new Error(
@@ -82,13 +52,6 @@ export async function assertSeriesIndexerAdmin(): Promise<string> {
     );
   }
 
-  const claims = decodeTokenPayload(token);
-
-  if (claims.admin !== true) {
-    throw new Error(
-      'حسابك لا يملك صلاحية المدير (admin=true).',
-    );
-  }
 
   return token;
 }

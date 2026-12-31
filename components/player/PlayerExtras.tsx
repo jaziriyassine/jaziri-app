@@ -19,13 +19,16 @@ type Props = {
   audio?: number;
   subtitle?: number;
   aspect: string | null;
+  playbackRate: number;
   onAudio: (id: number) => void;
   onSubtitle: (id: number) => void;
   onAspect: (value: string | null) => void;
+  onPlaybackRate: (value: number) => void;
 };
 
 const ROW = 52;
-const ASPECTS: [string | null, string][] = [[null, 'ملء الشاشة'], ['16:9', '16:9'], ['4:3', '4:3']];
+const ASPECTS: [string | null, string][] = [[null, 'تلقائي'], ['16:9', '16:9'], ['4:3', '4:3'], ['21:9', '21:9'], ['1:1', '1:1']];
+const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // بيانات Xtream موجودة داخل رابط القناة نفسه
 async function loadEpg(url: string): Promise<EpgProgram[]> {
@@ -139,7 +142,12 @@ export function PlayerExtras(props: Props) {
           {ASPECTS.map(([value, label]) => (
             <Item key={label} label={label} active={props.aspect === value} onPress={() => props.onAspect(value)} />
           ))}
+          <Text style={styles.title}>سرعة التشغيل</Text>
+          {PLAYBACK_RATES.map((rate) => (
+            <Item key={rate} label={`${rate}x`} active={props.playbackRate === rate} onPress={() => props.onPlaybackRate(rate)} />
+          ))}
           <Text style={styles.title}>الصوت</Text>
+          {props.audioTracks.length === 0 ? <Text style={styles.text}>لا توجد معلومات عن مسارات الصوت</Text> : null}
           {props.audioTracks.map((t) => (
             <Item key={t.id} label={t.name} active={props.audio === t.id} onPress={() => props.onAudio(t.id)} />
           ))}
@@ -155,7 +163,7 @@ export function PlayerExtras(props: Props) {
 }
 
 const styles = StyleSheet.create({
-  panel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 320, padding: 8, backgroundColor: '#080B16ee', zIndex: 30 },
+  panel: { position: 'absolute', top: 0, bottom: 0, right: 0, width: 320, maxWidth: '90%', padding: 8, backgroundColor: '#080B16ee', zIndex: 30 },
   item: { height: ROW - 4, marginBottom: 4, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 8, borderWidth: 2, borderColor: 'transparent' },
   active: { backgroundColor: '#ffffff22' },
   focused: { borderColor: '#fff' },

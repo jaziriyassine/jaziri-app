@@ -82,6 +82,14 @@ function RootLayoutNav() {
         }}
       />
 
+      <Stack.Screen
+        name="admin/users"
+        options={{
+          headerShown: false,
+          animation: 'slide_from_right',
+        }}
+      />
+
       {/* صفحة فهرسة المسلسلات للمدير */}
       <Stack.Screen
         name="admin/series-indexer"

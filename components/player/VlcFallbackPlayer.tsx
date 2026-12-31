@@ -21,6 +21,7 @@ import {
 import { router } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { VLCPlayer } from 'react-native-vlc-media-player';
+import { PlayerExtras, type Track } from './PlayerExtras';
 
 import { useColors } from '@/hooks/useColors';
 import { InputManager } from '@/utils/tv/InputManager';
@@ -53,6 +54,8 @@ type VlcProgressEvent = {
 
 type VlcLoadEvent = {
   duration?: number;
+  audioTracks?: Track[];
+  textTracks?: Track[];
 };
 
 const STALL_CHECK_INTERVAL_MS = 2000;
@@ -136,6 +139,12 @@ export function VlcFallbackPlayer({
 
   const [duration, setDuration] = useState(0);
   const [seekPosition, setSeekPosition] = useState(0);
+  const [audioTracks, setAudioTracks] = useState<Track[]>([]);
+  const [textTracks, setTextTracks] = useState<Track[]>([]);
+  const [audioTrack, setAudioTrack] = useState<number | undefined>();
+  const [textTrack, setTextTrack] = useState<number | undefined>();
+  const [aspect, setAspect] = useState<string | null>(null);
+  const [playbackRate, setPlaybackRate] = useState(1);
 
   const [connectionMessage, setConnectionMessage] = useState(
     'جارٍ الاتصال بالبث...'
@@ -720,6 +729,10 @@ export function VlcFallbackPlayer({
     setCurrentTime(sourceInitialPosition);
     setDuration(0);
     setSeekPosition(0);
+    setAudioTracks([]);
+    setTextTracks([]);
+    setAudioTrack(undefined);
+    setTextTrack(undefined);
 
     setPaused(false);
     pausedRef.current = false;
@@ -846,11 +859,21 @@ export function VlcFallbackPlayer({
         style={StyleSheet.absoluteFill}
         source={vlcSource}
         autoplay
+        rate={playbackRate}
+        audioTrack={audioTrack}
+        textTrack={textTrack}
+        videoAspectRatio={aspect as '16:9' | '1:1' | '4:3' | '3:2' | '21:9' | '9:16' | undefined}
+        autoAspectRatio={!aspect}
         paused={paused}
         seek={seekPosition}
-        autoAspectRatio
         onLoad={(event: VlcLoadEvent) => {
           lastProgressAtRef.current = Date.now();
+          const nextAudioTracks = Array.isArray(event?.audioTracks) ? event.audioTracks : [];
+          const nextTextTracks = Array.isArray(event?.textTracks) ? event.textTracks : [];
+          setAudioTracks(nextAudioTracks);
+          setTextTracks(nextTextTracks);
+          setAudioTrack((current) => current !== undefined && nextAudioTracks.some((track) => track.id === current) ? current : nextAudioTracks.find((track) => track.id !== -1)?.id);
+          setTextTrack((current) => current !== undefined && nextTextTracks.some((track) => track.id === current) ? current : undefined);
 
           const loadedDuration = toSeconds(event?.duration);
 
@@ -980,6 +1003,20 @@ export function VlcFallbackPlayer({
         style={styles.touchSurface}
         onPress={showControls}
         accessible={false}
+      />
+
+      <PlayerExtras
+        controlsVisible={controlsVisible}
+        audioTracks={audioTracks}
+        textTracks={textTracks}
+        audio={audioTrack}
+        subtitle={textTrack}
+        aspect={aspect}
+        playbackRate={playbackRate}
+        onAudio={setAudioTrack}
+        onSubtitle={setTextTrack}
+        onAspect={setAspect}
+        onPlaybackRate={setPlaybackRate}
       />
 
       {showSkipIntro && !isLive && currentTime > 5 && currentTime < 180 && duration > 300 ? (
