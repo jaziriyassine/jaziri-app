@@ -13,6 +13,7 @@
   },
 
   "devDependencies": {
+    "expo-updates": "~29.0.20",
     "@babel/core": "^7.25.2",
     "babel-preset-expo": "~14.0.0",
     "@expo/config-plugins": "~54.0.4",
