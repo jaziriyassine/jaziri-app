@@ -16,10 +16,15 @@ jobs:
           version: 10.28.2
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
       - run: pnpm install --no-frozen-lockfile
-      - uses: expo/expo-github-action@v8
-        with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Check EAS setup
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN" || { echo "::error::Missing EXPO_TOKEN secret"; exit 1; }
+          node -e "const e=require('./app.json').expo; if(!e.updates?.url || !e.extra?.eas?.projectId){console.error('::error::Run eas update:configure and commit app.json first'); process.exit(1)}"
+      - run: npm install -g eas-cli@28.5.0
       - run: eas update --channel production --platform android --message "$GITHUB_SHA" --non-interactive
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
