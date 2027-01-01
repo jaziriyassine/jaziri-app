@@ -262,7 +262,6 @@ const styles = StyleSheet.create({
   statusPill: { borderRadius: 20, paddingHorizontal: 8, paddingVertical: 5 },
   statusText: { fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 0.6 },
   footerNote: { fontFamily: 'Inter_400Regular', fontSize: 10, lineHeight: 17, textAlign: 'right', marginTop: 18 },
-  loginInput: { width: '100%', maxWidth: 420, minHeight: 50, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, textAlign: 'right', fontFamily: 'Inter_500Medium', marginTop: 8 },
   lockIcon: { width: 64, height: 64, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   deniedTitle: { fontFamily: 'Inter_700Bold', fontSize: 19 },
   deniedText: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 20, textAlign: 'center' },

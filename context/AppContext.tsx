@@ -287,7 +287,11 @@ export function AppProvider({
       try {
         await signInAnonymously();
         const record = await readCode(code);
-        if (!record) return;
+        // null يعني أن المدير حذف الكود؛ أخطاء الشبكة ترمي استثناء ولا تصل هنا.
+        if (!record) {
+          await signOut();
+          return;
+        }
         const disabled = record.active === false && record.activated !== true;
         const parsedExpiry = typeof record.expiry_date === 'string' ? Date.parse(record.expiry_date) : undefined;
         const invalidExpiry = parsedExpiry !== undefined && !Number.isFinite(parsedExpiry);

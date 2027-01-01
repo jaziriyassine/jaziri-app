@@ -252,7 +252,9 @@ export const adminApi = onRequest({ region: REGION, cors: true, maxInstances: 5 
           nextCustomerName = typeof input.customerName === 'string'
             ? input.customerName.trim().slice(0, 80)
             : '';
-          if (current === null) return;
+          // أول استدعاء للمعاملة قد يستلم null من الكاش الفارغ؛ إرجاعه يجعل Firebase
+          // تعيد المحاولة بالقيمة الحقيقية بدل إلغاء العملية.
+          if (current === null) return current;
           const record = asRecord(current);
           if (input.active === true) {
             record.active = true;
@@ -285,7 +287,7 @@ export const adminApi = onRequest({ region: REGION, cors: true, maxInstances: 5 
           return record;
         }, undefined, false);
 
-        if (!result.committed) {
+        if (!result.committed || !result.snapshot.exists()) {
           sendError(res, 404, 'كود الاشتراك غير موجود.');
           return;
         }

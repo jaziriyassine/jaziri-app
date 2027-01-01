@@ -84,9 +84,10 @@ function serveManifest(platform, res) {
 }
 
 function serveLandingPage(req, res, landingPageTemplate, appName) {
-  const forwardedProto = req.headers['x-forwarded-proto'];
-  const protocol = forwardedProto || 'https';
-  const host = req.headers['x-forwarded-host'] || req.headers['host'];
+  const protocol = req.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https';
+  const requestedHost = String(req.headers['x-forwarded-host'] || req.headers['host'] || '');
+  // الترويسات يتحكم فيها المرسل: نقبل فقط صيغة host[:port] لمنع حقن HTML/JS.
+  const host = /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(requestedHost) ? requestedHost : 'localhost';
   const baseUrl = `${protocol}://${host}`;
   const expsUrl = `exps://${host}${basePath}`;
 
@@ -104,7 +105,7 @@ function serveStaticFile(urlPath, res) {
   const safePath = path.normalize(urlPath).replace(/^(\.\.(\/|\\|$))+/, '');
   const filePath = path.join(STATIC_ROOT, safePath);
 
-  if (!filePath.startsWith(STATIC_ROOT)) {
+  if (!filePath.startsWith(STATIC_ROOT + path.sep)) {
     res.writeHead(403);
     res.end('Forbidden');
     return;
@@ -127,8 +128,20 @@ const landingPageTemplate = fs.readFileSync(TEMPLATE_PATH, 'utf-8');
 const appName = getAppName();
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host}`);
-  let pathname = url.pathname;
+  let pathname;
+  try {
+    // عنوان ثابت: ترويسة Host غير صالحة كانت ترمي استثناء وتُسقط الخادم.
+    pathname = decodeURIComponent(new URL(req.url || '/', 'http://localhost').pathname);
+  } catch {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
+  if (pathname.includes('\0')) {
+    res.writeHead(400);
+    res.end('Bad Request');
+    return;
+  }
 
   if (basePath && pathname.startsWith(basePath)) {
     pathname = pathname.slice(basePath.length) || '/';

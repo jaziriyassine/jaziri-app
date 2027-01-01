@@ -4,10 +4,10 @@
     ".write": false,
     "app_config": {
       "$code": {
-        ".read": "auth != null && $code != 'xtream' && data.exists()",
+        ".read": "auth != null && $code != 'xtream'",
         ".write": false,
         "device_id": {
-          ".write": "auth != null && $code != 'xtream' && data.parent().hasChildren() && !data.exists()",
+          ".write": "auth != null && $code != 'xtream' && data.parent().hasChildren() && !data.exists() && (data.parent().child('active').val() != false || data.parent().child('activated').val() == true)",
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length < 100"
         }
       }

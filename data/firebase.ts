@@ -197,25 +197,28 @@ export const readCode = async (
 };
 
 /**
- * يربط الكود بأول جهاز يستعمله. يرجع false فقط إذا كان الكود مربوطًا بجهاز آخر.
- * تعذّر الكتابة (قواعد غير منشورة، سجل بصيغة boolean، شبكة) لا يقفل المستخدم.
+ * يربط الكود بأول جهاز يستعمله.
+ * يرجع false إذا كان الكود محذوفًا أو مربوطًا بجهاز آخر، ويرمي خطأ إذا تعذّر التحقق
+ * أو الربط (لا نعتبر الفشل نجاحًا). السجلات القديمة بصيغة boolean لا تقبل الربط.
  */
 export const claimDevice = async (code: string, deviceId: string): Promise<boolean> => {
-  try {
-    const record = await readCode(code);
-    if (record?.device_id) return record.device_id === deviceId;
-    const token = await getAuthToken(false);
-    const response = await fetchWithTimeout(
-      withQuery(`${firebaseConfig.databaseUrl}/${encodePath(`app_config/${code}/device_id`)}.json`, { auth: token }),
-      { method: 'PUT', body: JSON.stringify(deviceId) },
-    );
-    if (response.ok) return true;
-    // ربما سبقنا جهاز آخر إلى الكود.
-    const latest = await readCode(code);
-    return !latest?.device_id || latest.device_id === deviceId;
-  } catch {
-    return true;
-  }
+  const path = `app_config/${code}`;
+  const record = await databaseRequest<boolean | CodeRecord | null>(path);
+  if (record === true) return true;
+  if (!record || typeof record !== 'object') return false;
+  if (record.device_id) return record.device_id === deviceId;
+
+  const token = await getAuthToken(false);
+  const response = await fetchWithTimeout(
+    withQuery(`${firebaseConfig.databaseUrl}/${encodePath(`${path}/device_id`)}.json`, { auth: token }),
+    { method: 'PUT', body: JSON.stringify(deviceId) },
+  );
+  if (response.ok) return true;
+
+  // ربما سبقنا جهاز آخر إلى الكود.
+  const latest = await readCode(code);
+  if (latest?.device_id) return latest.device_id === deviceId;
+  throw new Error('تعذر ربط الكود بهذا الجهاز. أعد المحاولة.');
 };
 
 // الأقسام الجديدة من:
