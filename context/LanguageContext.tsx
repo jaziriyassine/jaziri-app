@@ -10,6 +10,18 @@ import React, {
 } from 'react';
 
 export type Language = 'ar' | 'en' | 'fr';
+export type LanguagePreference = Language | 'auto';
+
+function detectDeviceLanguage(): Language {
+  try {
+    const locale = Intl.DateTimeFormat().resolvedOptions().locale.toLowerCase();
+    if (locale.startsWith('ar')) return 'ar';
+    if (locale.startsWith('fr')) return 'fr';
+  } catch {
+    // Use English when the runtime does not expose locale information.
+  }
+  return 'en';
+}
 
 const LANGUAGE_KEY = 'jaziri-language';
 
@@ -33,6 +45,7 @@ const translations = {
 
     language_section: 'لغة التطبيق',
     language_hint: 'اختر لغة واجهة التطبيق. سيتم حفظ اختيارك على هذا الجهاز.',
+    language_auto: 'تلقائي حسب الجهاز',
     language_ar: 'العربية',
     language_en: 'English',
     language_fr: 'Français',
@@ -166,6 +179,7 @@ const translations = {
 
     language_section: 'App language',
     language_hint: 'Choose the app interface language. Your choice is saved on this device.',
+    language_auto: 'Automatic (device language)',
     language_ar: 'العربية',
     language_en: 'English',
     language_fr: 'Français',
@@ -299,6 +313,7 @@ const translations = {
 
     language_section: 'Langue de l’application',
     language_hint: 'Choisissez la langue de l’interface. Votre choix sera enregistré sur cet appareil.',
+    language_auto: 'Automatique (langue de l’appareil)',
     language_ar: 'العربية',
     language_en: 'English',
     language_fr: 'Français',
@@ -418,8 +433,9 @@ export type TranslationKey = keyof typeof translations.ar;
 
 type LanguageContextValue = {
   language: Language;
+  languagePreference: LanguagePreference;
   isRTL: boolean;
-  setLanguage: (language: Language) => void;
+  setLanguage: (language: LanguagePreference) => void;
   t: (key: TranslationKey) => string;
 };
 
@@ -430,7 +446,8 @@ export function LanguageProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [language, setLanguageState] = useState<Language>('ar');
+  const [language, setLanguageState] = useState<Language>(() => detectDeviceLanguage());
+  const [languagePreference, setLanguagePreference] = useState<LanguagePreference>('auto');
 
   useEffect(() => {
     let active = true;
@@ -439,11 +456,15 @@ export function LanguageProvider({
       try {
         const stored = await AsyncStorage.getItem(LANGUAGE_KEY);
 
-        if (
-          active &&
-          (stored === 'ar' || stored === 'en' || stored === 'fr')
-        ) {
-          setLanguageState(stored);
+        if (active) {
+          if (stored === 'ar' || stored === 'en' || stored === 'fr') {
+            setLanguagePreference(stored);
+            setLanguageState(stored);
+          } else {
+            // Auto is the default and follows the device language.
+            setLanguagePreference('auto');
+            setLanguageState(detectDeviceLanguage());
+          }
         }
       } catch {
         // Garder la langue par défaut.
@@ -457,8 +478,9 @@ export function LanguageProvider({
     };
   }, []);
 
-  const setLanguage = useCallback((next: Language) => {
-    setLanguageState(next);
+  const setLanguage = useCallback((next: LanguagePreference) => {
+    setLanguagePreference(next);
+    setLanguageState(next === 'auto' ? detectDeviceLanguage() : next);
 
     void AsyncStorage.setItem(LANGUAGE_KEY, next).catch(() => {
       // La langue reste utilisable même si la sauvegarde échoue.
@@ -468,11 +490,12 @@ export function LanguageProvider({
   const value = useMemo<LanguageContextValue>(
     () => ({
       language,
+      languagePreference,
       isRTL: language === 'ar',
       setLanguage,
       t: (key) => translations[language][key] ?? translations.ar[key] ?? key,
     }),
-    [language, setLanguage],
+    [language, languagePreference, setLanguage],
   );
 
   return (

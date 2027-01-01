@@ -381,8 +381,9 @@ export default function MatchDayScreen() {
         styles.root,
         {
           backgroundColor: colors.background,
-          paddingTop: insets.top,
-          paddingLeft: (Platform.isTV || width >= 900) ? 190 : 0,
+          paddingTop: insets.top + ((Platform.isTV || width >= 900) ? 86 : 12),
+          paddingLeft: 0,
+          paddingBottom: 78,
         },
       ]}
     >

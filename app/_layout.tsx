@@ -1,5 +1,6 @@
 
 import React, { useEffect } from 'react';
+import { Platform } from 'react-native';
 
 import {
   QueryClient,
@@ -117,9 +118,11 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError]);
 
   useEffect(() => {
-    void ScreenOrientation.lockAsync(
-      ScreenOrientation.OrientationLock.LANDSCAPE,
-    ).catch(() => undefined);
+    // Keep TV in landscape; let phones and tablets follow device rotation.
+    const orientation = Platform.isTV
+      ? ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE)
+      : ScreenOrientation.unlockAsync();
+    void orientation.catch(() => undefined);
   }, []);
 
   if (!fontsLoaded && !fontError) {

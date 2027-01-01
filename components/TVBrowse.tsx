@@ -51,7 +51,8 @@ export function TVBrowse({ kind }: { kind: Kind }) {
   const wide = width >= 700;
   const tvLayout = Platform.isTV || width >= 900;
   const side = wide ? Math.min(240, width * 0.22) : 0;
-  const columns = Math.max(2, Math.floor((width - side - 32) / (kind === 'channels' ? 190 : width >= 900 ? 204 : 166)));
+  // Live TV opens as a focused channel list; VOD keeps the poster grid.
+  const columns = kind === 'channels' ? 1 : Math.max(2, Math.floor((width - side - 32) / (width >= 900 ? 204 : 166)));
   const rtl = language === 'ar';
 
   // نحفظ «المطلوب عرضه»، فلا يضيع الطلب إن وصل المستخدم للنهاية أثناء تحميل آخر.
@@ -102,7 +103,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
   );
 
   return (
-    <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + 16, paddingLeft: tvLayout ? 190 : 16 }]}>
+    <View style={[s.root, { backgroundColor: colors.background, paddingTop: insets.top + (tvLayout ? 88 : 14), paddingLeft: 16, paddingBottom: tvLayout ? 12 : 78 }]}>
       <AppSidebar active={kind === 'channels' ? 'channels' : kind} />
       <View style={[s.header, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>
         <View style={[s.headingCopy, { alignItems: rtl ? 'flex-end' : 'flex-start' }]}>
@@ -137,7 +138,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
           data={filtered}
           numColumns={columns}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + 24 }]}
+          contentContainerStyle={[s.list, { paddingBottom: insets.bottom + (tvLayout ? 24 : 92) }]}
           initialNumToRender={columns * 3}
           maxToRenderPerBatch={columns * 2}
           windowSize={5}
@@ -149,7 +150,7 @@ export function TVBrowse({ kind }: { kind: Kind }) {
                 <View style={{ alignSelf: 'stretch' }}>
                   <ChannelCard
                     channel={item}
-                    variant="grid"
+                    variant="list"
                     onPress={() => router.push({ pathname: '/player', params: { title: item.name, url: item.streamUrl, kind: 'live', channelId: item.id } })}
                   />
                 </View>

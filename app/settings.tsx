@@ -30,7 +30,7 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { session, demoMode, signOut, refreshCatalog, loading } = useApp();
-  const { language, setLanguage, t, isRTL } = useLanguage();
+  const { language, languagePreference, setLanguage, t, isRTL } = useLanguage();
 
   const [tab, setTab] = useState<Tab>('account');
   const [settings, setSettings] = useState<PlayerSettings>(DEFAULT_PLAYER_SETTINGS);
@@ -130,8 +130,8 @@ export default function SettingsScreen() {
       <AppSidebar active="settings" />
       <View
         style={[styles.flex, {
-          paddingTop: insets.top + 16,
-          paddingLeft: wide ? 210 : 16,
+          paddingTop: insets.top + (wide ? 86 : 14),
+          paddingLeft: 16,
           paddingRight: 16,
         }]}
       >
@@ -174,7 +174,7 @@ export default function SettingsScreen() {
 
           <ScrollView
             style={styles.flex}
-            contentContainerStyle={{ gap: 10, paddingBottom: insets.bottom + 30 }}
+            contentContainerStyle={{ gap: 10, paddingBottom: insets.bottom + 96 }}
           >
             {tab === 'account' && (
               <>
@@ -225,10 +225,10 @@ export default function SettingsScreen() {
             )}
 
             {tab === 'language' &&
-              (['ar', 'fr', 'en'] as const).map((code) => (
+              (['auto', 'ar', 'fr', 'en'] as const).map((code) => (
                 <React.Fragment key={code}>
                   {renderRow({
-                    icon: language === code ? 'check-circle' : 'circle',
+                    icon: languagePreference === code ? 'check-circle' : 'circle',
                     title: t(`language_${code}`),
                     onPress: () => setLanguage(code),
                   })}

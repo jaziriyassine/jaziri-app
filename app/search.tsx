@@ -53,7 +53,7 @@ export default function SearchScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top, paddingLeft: (Platform.isTV || width >= 900) ? 190 : 0 }]}>
+    <View style={[styles.root, { backgroundColor: colors.background, paddingTop: insets.top + ((Platform.isTV || width >= 900) ? 86 : 12), paddingLeft: 0, paddingBottom: 78 }]}>
       <AppSidebar active="search" />
       <View style={styles.top}>
         <Pressable onPress={() => router.back()} style={[styles.back, { backgroundColor: colors.card }]}>
@@ -91,7 +91,7 @@ export default function SearchScreen() {
       <FlatList
         data={results}
         keyExtractor={(row) => `${row.kind}:${row.item.id}`}
-        contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 25, gap: 10 }}
+        contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 100, gap: 10 }}
         renderItem={({ item: row }) => {
           if (row.kind === 'channel') {
             return <ChannelCard channel={row.item} onPress={() => openResult(row)} />;

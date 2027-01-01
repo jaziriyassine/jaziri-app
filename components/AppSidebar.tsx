@@ -11,83 +11,85 @@ const ITEMS = [
   { key: 'home', label: 'Home', icon: 'home' as const, route: '/home' },
   { key: 'channels', label: 'Live TV', icon: 'tv' as const, route: '/channels' },
   { key: 'movies', label: 'Movies', icon: 'film' as const, route: '/movies' },
-  { key: 'series', label: 'TV Series', icon: 'monitor' as const, route: '/series' },
-  { key: 'match-day', label: 'Sports', icon: 'activity' as const, route: '/match-day' },
-  { key: 'guide', label: 'TV Guide', icon: 'calendar' as const, route: '/guide' },
+  { key: 'series', label: 'Series', icon: 'monitor' as const, route: '/series' },
+  { key: 'favorites', label: 'Favorites', icon: 'star' as const, route: '/home?panel=favorites' },
 ];
-
-function SidebarItem({ item, selected }: { item: typeof ITEMS[number]; selected: boolean }) {
-  const colors = useColors();
-  const { t } = useLanguage();
-  return (
-    <Pressable
-      key={item.key}
-      focusable
-      onPress={() => router.push(item.route as never)}
-      style={[styles.item, selected && styles.selected]}
-    >
-      <Feather name={item.icon} size={18} color={selected ? colors.primary : colors.mutedForeground} />
-      <Text style={[styles.navText, selected && styles.selectedText]}>{item.key === 'channels' ? t('nav_live') : item.key === 'movies' ? t('nav_movies') : item.key === 'series' ? t('nav_series') : item.key === 'match-day' ? t('nav_match') : item.label}</Text>
-    </Pressable>
-  );
-}
 
 export function AppSidebar({ active }: Props) {
   const colors = useColors();
   const { width } = useWindowDimensions();
-  const { t } = useLanguage();
-  if (!(Platform.isTV || width >= 900)) return null;
+  const { t, isRTL } = useLanguage();
+  const tvLayout = Platform.isTV || width >= 900;
+
+  const labelFor = (key: string, fallback: string) => {
+    if (key === 'channels') return t('nav_live');
+    if (key === 'movies') return t('nav_movies');
+    if (key === 'series') return t('nav_series');
+    if (key === 'favorites') return isRTL ? 'المفضلة' : 'Favorites';
+    return fallback;
+  };
 
   return (
-    <View style={[styles.rail, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      <View style={styles.brand}>
-        <View style={[styles.brandMark, { backgroundColor: colors.primary }]}>
-          <Feather name="play" size={21} color={colors.primaryForeground} />
+    <View pointerEvents="box-none" style={[styles.position, tvLayout ? styles.topPosition : styles.bottomPosition]}>
+      <View style={[styles.bar, tvLayout ? styles.tvBar : styles.mobileBar, { backgroundColor: 'rgba(5,13,34,0.96)', borderColor: colors.border }]}>
+        {tvLayout ? (
+          <View style={styles.brand}>
+            <View style={[styles.brandMark, { backgroundColor: colors.primary }]}>
+              <Feather name="play" size={17} color="#FFFFFF" />
+            </View>
+            <Text style={styles.brandText}>JAZIRI</Text>
+            <Text style={styles.brandSub}>IPTV</Text>
+          </View>
+        ) : null}
+        <View style={[styles.items, tvLayout ? styles.tvItems : styles.mobileItems]}>
+          {ITEMS.map((item) => {
+            const selected = active === item.key || (item.key === 'channels' && active === 'guide');
+            return (
+              <Pressable
+                key={item.key}
+                focusable
+                accessibilityRole="button"
+                accessibilityLabel={labelFor(item.key, item.label)}
+                onPress={() => item.key === 'favorites' ? router.push('/home?panel=favorites' as never) : router.push(item.route as never)}
+                style={[styles.item, selected && { backgroundColor: 'rgba(22,139,255,0.18)', borderColor: colors.primary }, !tvLayout && styles.mobileItem]}
+              >
+                <Feather name={item.icon} size={tvLayout ? 18 : 20} color={selected ? '#FFFFFF' : '#9BB1D0'} />
+                {tvLayout ? <Text numberOfLines={1} style={[styles.label, selected && styles.selectedLabel]}>{labelFor(item.key, item.label)}</Text> : null}
+              </Pressable>
+            );
+          })}
         </View>
-        <Text style={styles.brandText}>JAZIRI</Text>
-        <Text style={styles.brandSub}>IPTV</Text>
-      </View>
-      <Pressable focusable onPress={() => router.push('/search')} style={styles.search}>
-        <Feather name="search" size={17} color="#9AA5B8" />
-        <Text style={styles.navText}>{t('nav_search')}</Text>
-      </Pressable>
-      <View style={styles.items}>
-        {ITEMS.map(item => (
-          <SidebarItem
-            key={item.key}
-            item={item}
-            selected={active === item.key || (item.key === 'channels' && active === 'guide')}
-          />
-        ))}
-      </View>
-      <View style={styles.bottom}>
-        <Pressable focusable onPress={() => router.push('/settings')} style={[styles.item, active === 'settings' && styles.selected]}>
-          <Feather name="settings" size={18} color={active === 'settings' ? colors.primary : colors.mutedForeground} />
-          <Text style={[styles.navText, active === 'settings' && styles.selectedText]}>{t('nav_settings')}</Text>
+        <Pressable focusable accessibilityRole="button" accessibilityLabel={t('nav_search')} onPress={() => router.push('/search')} style={[styles.utility, !tvLayout && styles.mobileUtility]}>
+          <Feather name="search" size={19} color="#D9E9FF" />
+          {tvLayout ? <Text style={styles.label}>{t('nav_search')}</Text> : null}
         </Pressable>
-        <View style={styles.profile}>
-          <View style={styles.avatar}><Feather name="user" size={16} color="#E8F4FA" /></View>
-          <Text style={styles.profileText}>JAZIRI USER</Text>
-        </View>
+        <Pressable focusable accessibilityRole="button" accessibilityLabel={t('nav_settings')} onPress={() => router.push('/settings')} style={[styles.utility, !tvLayout && styles.mobileUtility]}>
+          <Feather name="settings" size={19} color="#D9E9FF" />
+          {tvLayout ? <Text style={styles.label}>{t('nav_settings')}</Text> : null}
+        </Pressable>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  rail: { position: 'absolute', zIndex: 50, left: 20, top: 20, bottom: 20, width: 164, borderRadius: 18, borderWidth: 1, padding: 12, overflow: 'hidden' },
-  brand: { height: 104, alignItems: 'center', justifyContent: 'center', gap: 3 },
-  brandMark: { width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  brandText: { color: '#ECEAE4', fontFamily: 'Inter_700Bold', fontSize: 14, letterSpacing: 2 },
-  brandSub: { color: '#9AA5B8', fontFamily: 'Inter_500Medium', fontSize: 9, letterSpacing: 3 },
-  search: { height: 42, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, marginBottom: 12 },
-  items: { gap: 7 },
-  item: { minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 10 },
-  selected: { backgroundColor: '#172238', borderLeftColor: '#D4AF37', borderLeftWidth: 3 },
-  navText: { color: '#9AA5B8', fontFamily: 'Inter_500Medium', fontSize: 12 },
-  selectedText: { color: '#ECEAE4', fontFamily: 'Inter_700Bold' },
-  bottom: { marginTop: 'auto', gap: 12 },
-  profile: { borderTopWidth: 1, borderTopColor: '#222D43', paddingTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  avatar: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#121B2E', alignItems: 'center', justifyContent: 'center' },
-  profileText: { color: '#9AA5B8', fontFamily: 'Inter_600SemiBold', fontSize: 9, letterSpacing: .5 },
+  position: { position: 'absolute', left: 12, right: 12, zIndex: 100, alignItems: 'center' },
+  topPosition: { top: 10 },
+  bottomPosition: { bottom: 8 },
+  bar: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderRadius: 20, padding: 7, gap: 8 },
+  tvBar: { width: '100%', maxWidth: 1180, minHeight: 62, paddingHorizontal: 14 },
+  mobileBar: { width: '100%', justifyContent: 'space-around', minHeight: 62, paddingHorizontal: 5 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingRight: 12, borderRightWidth: 1, borderRightColor: '#25446F' },
+  brandMark: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  brandText: { color: '#F4F8FF', fontFamily: 'Inter_700Bold', fontSize: 12, letterSpacing: 1.2 },
+  brandSub: { color: '#62B3FF', fontFamily: 'Inter_700Bold', fontSize: 8, letterSpacing: 1 },
+  items: { flexDirection: 'row', alignItems: 'center', flex: 1 },
+  tvItems: { justifyContent: 'space-evenly', gap: 5 },
+  mobileItems: { justifyContent: 'space-around' },
+  item: { minHeight: 42, minWidth: 42, paddingHorizontal: 12, borderRadius: 13, borderWidth: 1, borderColor: 'transparent', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  mobileItem: { flex: 1, paddingHorizontal: 2, minWidth: 38, minHeight: 46 },
+  label: { color: '#B8CBE5', fontFamily: 'Inter_600SemiBold', fontSize: 11 },
+  selectedLabel: { color: '#FFFFFF' },
+  utility: { minHeight: 42, paddingHorizontal: 10, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+  mobileUtility: { width: 38, paddingHorizontal: 0 },
 });

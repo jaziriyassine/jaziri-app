@@ -1,47 +1,27 @@
-/** Deep Navy & Brushed Gold. Gold marks focus and selection; `live` is only for on-air state. */
+/** JAZIRI IPTV royal-blue design tokens. */
 const colors = {
   light: {
-    // Legacy aliases (kept for backward compatibility)
-    text: '#ECEAE4',
-    tint: '#D4AF37',
-
-    // Core surfaces
-    background: '#070B14',
-    foreground: '#ECEAE4',
-
-    // Cards / elevated surfaces
-    card: '#0C1322',
-    cardForeground: '#ECEAE4',
-
-    // Primary action color (buttons, links, active states)
-    primary: '#D4AF37',
-    primaryForeground: '#070B14',
-
-    // Secondary / less-emphasis interactive surfaces
-    secondary: '#121B2E',
-    secondaryForeground: '#ECEAE4',
-
-    // Muted / subdued elements (dividers, timestamps, placeholders)
-    muted: '#121B2E',
-    mutedForeground: '#9AA5B8',
-
-    // Accent highlights (badges, selected items, focus rings)
-    accent: '#C8A24A',
-    accentForeground: '#070B14',
-
-    // Destructive actions (delete, error states)
-    live: '#D9606B',
-    destructive: '#E0707A',
-    destructiveForeground: '#070B14',
-
-    // Borders and input outlines
-    border: '#222D43',
-    input: '#222D43',
+    text: '#F3F7FF',
+    tint: '#168BFF',
+    background: '#050B1B',
+    foreground: '#F3F7FF',
+    card: '#0B1B3A',
+    cardForeground: '#F3F7FF',
+    primary: '#168BFF',
+    primaryForeground: '#FFFFFF',
+    secondary: '#102B56',
+    secondaryForeground: '#EAF4FF',
+    muted: '#10213F',
+    mutedForeground: '#9BB1D0',
+    accent: '#42A5FF',
+    accentForeground: '#041126',
+    live: '#F04452',
+    destructive: '#E05260',
+    destructiveForeground: '#FFFFFF',
+    border: '#1D3B68',
+    input: '#1D3B68',
   },
-
-  // Border radius (in px). Sync from the sibling web artifact's --radius
-  // CSS variable. This value applies to cards, buttons, inputs, and modals.
-  radius: 10,
+  radius: 14,
 };
 
 export default colors;

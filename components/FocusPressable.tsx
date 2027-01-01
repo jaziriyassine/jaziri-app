@@ -44,7 +44,7 @@ export const FocusPressable = forwardRef<React.ComponentRef<typeof Pressable>, F
           return [
             { borderWidth: 2, borderColor: 'transparent' },
             base,
-            focused && { borderWidth: base?.borderWidth || 2, borderColor: colors.primary },
+            focused && { borderWidth: Math.max(2, base?.borderWidth || 0), borderColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.78, shadowRadius: 10, shadowOffset: { width: 0, height: 0 }, elevation: 8, transform: [{ scale: 1.035 }] },
           ];
         }}
       />
