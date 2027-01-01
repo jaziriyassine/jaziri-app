@@ -18,6 +18,7 @@ import { usePlayerInput } from './PlayerInput';
 import { usePlayerProgress } from './PlayerProgress';
 import { onRemoteKey } from '@/utils/tv/InputManager';
 import { VlcFallbackPlayer } from './VlcFallbackPlayer';
+import { toHlsLiveUrl } from '@/utils/liveStream';
 import { NextEpisode } from './NextEpisode';
 import { playback } from '@/utils/playbackState';
 
@@ -115,9 +116,22 @@ export default function PlayerScreen() {
     ? activeChannel?.name ?? params.title
     : params.title;
 
-  const source = String(
+  const rawSource = String(
     (isLive ? activeChannel?.streamUrl : params.url) ?? ''
   ).trim();
+
+  // القنوات المباشرة: نجرّب HLS أولًا ونرجع إلى رابط .ts إذا لم يدعمه الخادم.
+  const [hlsFailedFor, setHlsFailedFor] = useState<string | null>(null);
+  const hlsSource =
+    isLive && hlsFailedFor !== rawSource ? toHlsLiveUrl(rawSource) : null;
+  const source = hlsSource ?? rawSource;
+
+  // آخر رابط HLS بدأ فعلًا في ExoPlayer.
+  const hlsStartedRef = useRef<string | null>(null);
+
+  const abandonHls = useCallback(() => {
+    setHlsFailedFor(rawSource);
+  }, [rawSource]);
 
   const isHls = isHlsSource(source);
 
@@ -548,7 +562,7 @@ export default function PlayerScreen() {
       }
 
       const nextVideoSource = engine === 'expo'
-        ? toVideoSource(channel.streamUrl)
+        ? toVideoSource(toHlsLiveUrl(channel.streamUrl) ?? channel.streamUrl)
         : null;
       if (engine === 'expo' && !nextVideoSource) {
         setError('رابط هذه القناة غير صالح أو غير مدعوم في ExoPlayer.');
@@ -748,6 +762,12 @@ export default function PlayerScreen() {
         }
 
         if (nextStatus === 'error') {
+          // لم يبدأ HLS قط: الخادم لا يوفره غالبًا.
+          if (hlsSource && hlsStartedRef.current !== hlsSource) {
+            abandonHls();
+            return;
+          }
+
           if (isLive && !autoRestartChannel) {
             setSilentRecovery(false);
             setError(
@@ -791,6 +811,7 @@ export default function PlayerScreen() {
             });
           }
         } else if (nextStatus === 'readyToPlay') {
+          hlsStartedRef.current = hlsSource;
           setError('');
           setSilentRecovery(false);
           autoRetryRef.current = false;
@@ -843,6 +864,8 @@ export default function PlayerScreen() {
       }
     };
   }, [
+    hlsSource,
+    abandonHls,
     autoRestartChannel,
     engine,
     isLive,
@@ -1012,6 +1035,7 @@ export default function PlayerScreen() {
           onProgressChange={handleVlcProgress}
           onRefreshSource={refreshVlcSource}
           onFallback={handleVlcFallback}
+          onStartFailure={hlsSource ? abandonHls : undefined}
           showSkipIntro={params.kind === 'episode'}
         />
         {params.kind === 'episode' && params.seriesId && params.episodeId ? (

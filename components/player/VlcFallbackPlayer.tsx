@@ -44,6 +44,8 @@ export type VlcFallbackPlayerProps = {
   onProgressChange?: (progress: Progress) => void;
   onRefreshSource?: () => Promise<string | null | undefined>;
   onFallback?: (lastSource: string) => boolean | void;
+  /** يُستدعى إذا لم يبدأ المصدر إطلاقًا، ليجرّب الأب رابطًا آخر. */
+  onStartFailure?: () => void;
 };
 
 type VlcProgressEvent = {
@@ -60,6 +62,11 @@ type VlcLoadEvent = {
 
 const STALL_CHECK_INTERVAL_MS = 2000;
 const STALL_TIMEOUT_MS = 30000;
+const LIVE_STALL_TIMEOUT_MS = 10000;
+const ALTERNATE_LOAD_TIMEOUT_MS = 12000;
+// تشغيل دام هذه المدة ثم انقطع = انقطاع عادي من الخادم، لا فشل.
+const HEALTHY_PLAYBACK_MS = 4000;
+const LIVE_RECONNECT_DELAY_MS = 100;
 const INITIAL_LOAD_TIMEOUT_MS = 35000;
 
 const RETRY_BASE_DELAY_MS = 1000;
@@ -116,6 +123,7 @@ export function VlcFallbackPlayer({
   onProgressChange,
   onRefreshSource,
   onFallback,
+  onStartFailure,
 }: VlcFallbackPlayerProps) {
   const colors = useColors();
 
@@ -161,6 +169,7 @@ export function VlcFallbackPlayer({
   const hasStartedRef = useRef(false);
 
   const retryCountRef = useRef(0);
+  const playingSinceRef = useRef(0);
 
   const currentTimeRef = useRef(initialPosition);
 
@@ -272,6 +281,18 @@ export function VlcFallbackPlayer({
         return;
       }
 
+      if (onStartFailure && !hasEverStartedRef.current) {
+        onStartFailure();
+        return;
+      }
+
+      const healthyDrop =
+        isLive &&
+        playingSinceRef.current > 0 &&
+        Date.now() - playingSinceRef.current >= HEALTHY_PLAYBACK_MS;
+      playingSinceRef.current = 0;
+      if (healthyDrop) retryCountRef.current = 0;
+
       // بعد ثلاث إعادات اتصال فاشلة، جرّب المشغل البديل أيضاً مع VOD.
       if (onFallback && retryCountRef.current >= 3) {
         if (!fallbackRequestedRef.current) {
@@ -314,11 +335,13 @@ export function VlcFallbackPlayer({
 
       retryCountRef.current += 1;
 
-      const delay = Math.min(
-        RETRY_BASE_DELAY_MS *
-          Math.pow(1.6, retryCountRef.current - 1),
-        RETRY_MAX_DELAY_MS
-      );
+      const delay = healthyDrop
+        ? LIVE_RECONNECT_DELAY_MS
+        : Math.min(
+            RETRY_BASE_DELAY_MS *
+              Math.pow(1.6, retryCountRef.current - 1),
+            RETRY_MAX_DELAY_MS
+          );
 
       const sourceGeneration = sourceGenerationRef.current;
 
@@ -373,7 +396,10 @@ export function VlcFallbackPlayer({
         if (!isLive) setSeekPosition(-1);
 
         // بعد كل انقطاع نرفع التخزين المؤقت تدريجياً حتى 6 ثوانٍ إضافية.
-        setBufferBoost((value) => Math.min(value + 3000, 6000));
+        // الانقطاع العادي لا يحتاج تخزينًا أكبر (كان سيؤخر العودة).
+        if (!healthyDrop) {
+          setBufferBoost((value) => Math.min(value + 3000, 6000));
+        }
         setStreamKey((value) => value + 1);
       }, delay);
     },
@@ -383,6 +409,7 @@ export function VlcFallbackPlayer({
       clearRetryTimer,
       isLive,
       onFallback,
+      onStartFailure,
     ]
   );
 
@@ -677,7 +704,11 @@ export function VlcFallbackPlayer({
       const elapsed = Date.now() - lastProgressAtRef.current;
 
       if (!hasStartedRef.current) {
-        if (elapsed >= INITIAL_LOAD_TIMEOUT_MS) {
+        const loadTimeout =
+          onStartFailure && !hasEverStartedRef.current
+            ? ALTERNATE_LOAD_TIMEOUT_MS
+            : INITIAL_LOAD_TIMEOUT_MS;
+        if (elapsed >= loadTimeout) {
           scheduleReconnect(
             'تأخر بدء الفيديو، جارٍ إعادة المحاولة...'
           );
@@ -685,7 +716,7 @@ export function VlcFallbackPlayer({
         return;
       }
 
-      if (elapsed >= STALL_TIMEOUT_MS) {
+      if (elapsed >= (isLive ? LIVE_STALL_TIMEOUT_MS : STALL_TIMEOUT_MS)) {
         scheduleReconnect(
           'توقف تقدم الفيديو، جارٍ استعادة البث...'
         );
@@ -696,6 +727,8 @@ export function VlcFallbackPlayer({
   }, [
     scheduleReconnect,
     streamKey,
+    isLive,
+    onStartFailure,
   ]);
 
   // إعادة تهيئة الحالة عند الانتقال إلى مصدر مختلف.
@@ -708,6 +741,7 @@ export function VlcFallbackPlayer({
     setActiveSource(validatedSource ?? '');
 
     retryCountRef.current = 0;
+    playingSinceRef.current = 0;
     fallbackRequestedRef.current = false;
     reconnectingRef.current = false;
     hasStartedRef.current = false;
@@ -929,6 +963,7 @@ export function VlcFallbackPlayer({
 
               hasStartedRef.current = true;
               hasEverStartedRef.current = true;
+              if (!playingSinceRef.current) playingSinceRef.current = Date.now();
               setShowSpinner(false);
               reconnectingRef.current = false;
 
