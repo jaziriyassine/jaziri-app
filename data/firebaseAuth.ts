@@ -3,8 +3,15 @@ import { firebaseConfig, isFirebaseConfigured } from '@/config/firebase';
 
 type AuthPayload = {
   idToken?: string;
+  id_token?: string;
   refreshToken?: string;
-  expiresIn?: string;
+  refresh_token?: string;
+  expiresIn?: string | number;
+  expires_in?: string | number;
+  error?: {
+    message?: string;
+    status?: string;
+  };
 };
 
 let idToken = '';
@@ -37,18 +44,91 @@ const fetchWithTimeout = async (
   }
 };
 
+const readAuthResponse = async (
+  response: Response
+): Promise<AuthPayload> => {
+  const raw = await response.text();
+
+  let payload: AuthPayload;
+
+  try {
+    payload = JSON.parse(raw) as AuthPayload;
+  } catch {
+    throw new Error(
+      `استجابة Firebase Authentication ليست JSON صالحًا (HTTP ${response.status}). تحقق من API Key وإعدادات Firebase.`
+    );
+  }
+
+  if (!response.ok || payload.error) {
+    const providerCode =
+      payload.error?.message ??
+      payload.error?.status ??
+      '';
+
+    const messages: Record<string, string> = {
+      OPERATION_NOT_ALLOWED:
+        'تسجيل الدخول المجهول غير مفعّل. فعّل Anonymous من Firebase Console ثم Authentication ثم Sign-in method.',
+
+      API_KEY_INVALID:
+        'مفتاح Firebase API غير صحيح. راجع EXPO_PUBLIC_FIREBASE_API_KEY في إعدادات البناء.',
+
+      PROJECT_NOT_FOUND:
+        'مشروع Firebase المرتبط بمفتاح API غير موجود أو غير صحيح.',
+
+      TOO_MANY_ATTEMPTS_TRY_LATER:
+        'Firebase أوقفت محاولات الدخول مؤقتًا لكثرة الطلبات. انتظر قليلًا ثم أعد المحاولة.',
+
+      BILLING_NOT_ENABLED:
+        'خدمة Firebase المطلوبة غير متاحة بسبب إعدادات الفوترة في المشروع.',
+    };
+
+    const friendly = messages[providerCode];
+
+    throw new Error(
+      friendly ??
+        `فشل Firebase Authentication (HTTP ${response.status}${providerCode ? `: ${providerCode}` : ''}). تحقق من API Key وتفعيل Anonymous.`
+    );
+  }
+
+  return payload;
+};
+
 const saveSession = (payload: AuthPayload): string => {
-  if (!payload.idToken) {
-    throw new Error('لم تُرجع Firebase رمز مصادقة صالحاً.');
+  const nextIdToken =
+    payload.idToken ??
+    payload.id_token;
+
+  if (
+    !nextIdToken ||
+    typeof nextIdToken !== 'string'
+  ) {
+    const returnedFields = Object.keys(payload).filter(
+      (key) => key !== 'error'
+    );
+
+    throw new Error(
+      `Firebase Authentication لم تُرجع idToken. الحقول المستلمة: ${
+        returnedFields.join(', ') || 'لا توجد حقول'
+      }. تأكد أن API Key تابع لمشروع jaziri-s-iptv وأن Anonymous مفعّل، ثم أعد بناء التطبيق بعد تحديث إعدادات GitHub.`
+    );
   }
 
-  idToken = payload.idToken;
+  idToken = nextIdToken;
 
-  if (payload.refreshToken) {
-    refreshToken = payload.refreshToken;
+  const nextRefreshToken =
+    payload.refreshToken ??
+    payload.refresh_token;
+
+  if (nextRefreshToken) {
+    refreshToken = nextRefreshToken;
   }
 
-  const expiresIn = Number(payload.expiresIn ?? 3600);
+  const rawExpiresIn =
+    payload.expiresIn ??
+    payload.expires_in ??
+    3600;
+
+  const expiresIn = Number(rawExpiresIn);
 
   expiresAt =
     Date.now() +
@@ -58,12 +138,19 @@ const saveSession = (payload: AuthPayload): string => {
 };
 
 export const signInAnonymously = async (): Promise<string> => {
-  if (!isFirebaseConfigured() || !firebaseConfig.apiKey) {
-    throw new Error('Firebase غير مهيأ بعد.');
+  if (
+    !isFirebaseConfigured() ||
+    !firebaseConfig.apiKey
+  ) {
+    throw new Error(
+      'Firebase غير مهيأ بعد. تحقق من EXPO_PUBLIC_FIREBASE_API_KEY.'
+    );
   }
 
   const response = await fetchWithTimeout(
-    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+    `https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(
+      firebaseConfig.apiKey.trim()
+    )}`,
     {
       method: 'POST',
       headers: {
@@ -75,11 +162,7 @@ export const signInAnonymously = async (): Promise<string> => {
     }
   );
 
-  if (!response.ok) {
-    throw new Error('تعذر الاتصال بخدمة Firebase Authentication.');
-  }
-
-  const payload = await response.json() as AuthPayload;
+  const payload = await readAuthResponse(response);
 
   return saveSession(payload);
 };
@@ -99,7 +182,9 @@ const refreshSession = async (): Promise<string> => {
   }).toString();
 
   const response = await fetchWithTimeout(
-    `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+    `https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(
+      firebaseConfig.apiKey.trim()
+    )}`,
     {
       method: 'POST',
       headers: {
@@ -110,7 +195,6 @@ const refreshSession = async (): Promise<string> => {
   );
 
   if (!response.ok) {
-    // إذا أصبح refresh token غير صالح، ننشئ جلسة مجهولة جديدة.
     refreshToken = '';
     idToken = '';
     expiresAt = 0;
@@ -118,13 +202,9 @@ const refreshSession = async (): Promise<string> => {
     return signInAnonymously();
   }
 
-  const payload = await response.json() as AuthPayload;
+  const payload = await readAuthResponse(response);
 
-  return saveSession({
-    idToken: payload.idToken,
-    refreshToken: payload.refreshToken,
-    expiresIn: payload.expiresIn,
-  });
+  return saveSession(payload);
 };
 
 export const getAuthToken = async (
