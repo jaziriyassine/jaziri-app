@@ -147,7 +147,29 @@ jobs:
           set -euo pipefail
           grep -R "minSdkVersion" android/app/build.gradle
 
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing signing secret: $name"
+              exit 1
+            fi
+          done
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+
       - name: Build release APK
+        env:
+          JAZIRI_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          JAZIRI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JAZIRI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JAZIRI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ github.run_number }}
         run: |
           set -euo pipefail
 
@@ -173,6 +195,14 @@ jobs:
             exit 1
           fi
 
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          CERTS=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERTS"
+          if echo "$CERTS" | grep -q "CN=Android Debug"; then
+            echo "::error::APK is signed with the debug key"
+            exit 1
+          fi
+
           mkdir -p dist
           cp "$APK" "dist/${{ matrix.apk }}"
           ls -lh dist/
@@ -187,4 +217,4 @@ jobs:
 
       - name: Cleanup
         if: always()
-        run: rm -f .env
+        run: rm -f .env "$RUNNER_TEMP/release.keystore"
